@@ -1,0 +1,398 @@
+import { generateBoard, getNeighbors, parseKey } from './hex.js';
+
+/**
+ * Board size presets.
+ */
+export const PRESETS = Object.freeze({
+  small: Object.freeze({ id: 'small', label: 'Small (37)', radius: 3, markersPerPlayer: 3 }),
+  standard: Object.freeze({ id: 'standard', label: 'Standard (61)', radius: 4, markersPerPlayer: 5 }),
+  large: Object.freeze({ id: 'large', label: 'Large (91)', radius: 5, markersPerPlayer: 7 }),
+});
+
+/**
+ * Create a new HexClash game state.
+ */
+export function createGame({ preset = 'standard', mode = 'ai-tactical' } = {}) {
+  const config = PRESETS[preset] || PRESETS.standard;
+  const coords = generateBoard(config.radius);
+  const coordMap = new Map();
+  const validKeys = new Set();
+  const cells = new Map();
+
+  for (const c of coords) {
+    validKeys.add(c.key);
+    coordMap.set(c.key, c);
+    cells.set(c.key, null);
+  }
+
+  const neighborMap = new Map();
+  for (const c of coords) {
+    neighborMap.set(c.key, getNeighbors(c.q, c.r, validKeys));
+  }
+
+  return {
+    preset: config.id,
+    radius: config.radius,
+    markersPerPlayer: config.markersPerPlayer,
+    mode,
+    coords,
+    coordMap,
+    validKeys,
+    neighborMap,
+    cells,
+    seedKeys: new Set(),
+    phase: 'prep', // 'prep' | 'fighting' | 'finished'
+    currentPlayer: 1,
+    markersPlaced: { 1: 0, 2: 0 },
+    scores: { 1: 0, 2: 0 },
+    stats: {
+      clashes: 0,
+      wins: { 1: 0, 2: 0 },
+      tieWins: { 1: 0, 2: 0 },
+      selfMoves: 0,
+      expansions: 0,
+      merges: 0,
+    },
+    tick: 0,
+    roundQueue: [],
+    winner: null, // null | 1 | 2 | 0 (draw)
+    totalCells: coords.length,
+    filledCells: 0,
+  };
+}
+
+/**
+ * Returns all empty hex keys during the prep phase (no adjacency restriction).
+ */
+export function getLegalPlacements(state) {
+  if (state.phase !== 'prep') return [];
+  const legal = [];
+  for (const [key, owner] of state.cells.entries()) {
+    if (owner === null) legal.push(key);
+  }
+  return legal;
+}
+
+/**
+ * Returns true if key is an empty valid hex in the current prep state.
+ */
+export function isLegalPlacement(state, key) {
+  if (state.phase !== 'prep') return false;
+  if (!state.validKeys.has(key)) return false;
+  return state.cells.get(key) === null;
+}
+
+/**
+ * Places a marker for state.currentPlayer during the prep phase.
+ * Returns { ok, reason?, player?, key?, transitionedToFight?, earlyTransition? }.
+ */
+export function placeMarker(state, key) {
+  if (state.phase !== 'prep') {
+    return { ok: false, reason: 'Not in prep phase' };
+  }
+  if (!state.validKeys.has(key)) {
+    return { ok: false, reason: 'Invalid hex' };
+  }
+  if (state.cells.get(key) !== null) {
+    return { ok: false, reason: 'Hex already occupied' };
+  }
+
+  const player = state.currentPlayer;
+  state.cells.set(key, player);
+  state.seedKeys.add(key);
+  state.markersPlaced[player] += 1;
+  state.filledCells += 1;
+
+  if (state.filledCells >= state.totalCells) {
+    finalizeGame(state);
+    return {
+      ok: true,
+      player,
+      key,
+      transitionedToFight: false,
+      earlyTransition: false,
+      finished: true,
+    };
+  }
+
+  const bothFull =
+    state.markersPlaced[1] >= state.markersPerPlayer &&
+    state.markersPlaced[2] >= state.markersPerPlayer;
+
+  if (bothFull) {
+    state.phase = 'fighting';
+    return {
+      ok: true,
+      player,
+      key,
+      transitionedToFight: true,
+      earlyTransition: false,
+    };
+  }
+
+  const other = 3 - player;
+  if (state.markersPlaced[other] < state.markersPerPlayer) {
+    state.currentPlayer = other;
+  }
+
+  return {
+    ok: true,
+    player,
+    key,
+    transitionedToFight: false,
+    earlyTransition: false,
+  };
+}
+
+/**
+ * Computes connected same-owner areas via BFS flood-fill.
+ * Returns { cellToAreaId, areas, largestByPlayer, countByPlayer }.
+ */
+export function computeAreas(state) {
+  const cellToAreaId = new Map();
+  const areas = [];
+  const largestByPlayer = { 1: 0, 2: 0 };
+  const countByPlayer = { 1: 0, 2: 0 };
+
+  for (const [startKey, owner] of state.cells.entries()) {
+    if (owner === null || cellToAreaId.has(startKey)) continue;
+
+    const id = areas.length;
+    const queue = [startKey];
+    const cells = [];
+    cellToAreaId.set(startKey, id);
+
+    let sumQ = 0;
+    let sumR = 0;
+
+    while (queue.length > 0) {
+      const curr = queue.shift();
+      cells.push(curr);
+      const coord = state.coordMap.get(curr) || parseKey(curr);
+      sumQ += coord.q;
+      sumR += coord.r;
+
+      const neighbors = state.neighborMap.get(curr);
+      for (let i = 0; i < neighbors.length; i++) {
+        const nKey = neighbors[i];
+        if (!cellToAreaId.has(nKey) && state.cells.get(nKey) === owner) {
+          cellToAreaId.set(nKey, id);
+          queue.push(nKey);
+        }
+      }
+    }
+
+    const size = cells.length;
+    const avgQ = sumQ / size;
+    const avgR = sumR / size;
+
+    // Pick the cell closest to the centroid (in axial space) for badge placement.
+    let labelKey = cells[0];
+    let bestDistSq = Infinity;
+    for (let i = 0; i < cells.length; i++) {
+      const k = cells[i];
+      const coord = state.coordMap.get(k) || parseKey(k);
+      const dq = coord.q - avgQ;
+      const dr = coord.r - avgR;
+      const distSq = dq * dq + dr * dr + dq * dr;
+      if (distSq < bestDistSq) {
+        bestDistSq = distSq;
+        labelKey = k;
+      }
+    }
+
+    areas.push({ id, owner, cells, size, labelKey });
+    if (size > largestByPlayer[owner]) {
+      largestByPlayer[owner] = size;
+    }
+    countByPlayer[owner] += 1;
+  }
+
+  return { cellToAreaId, areas, largestByPlayer, countByPlayer };
+}
+
+/**
+ * Counts owned hexes per player.
+ */
+export function countOwnedHexes(state) {
+  const counts = { 1: 0, 2: 0 };
+  for (const owner of state.cells.values()) {
+    if (owner === 1 || owner === 2) counts[owner] += 1;
+  }
+  return counts;
+}
+
+/**
+ * Executes one auto-fight tick.
+ * Fair alternating queue: every pair of turns randomly orders [1,2] or [2,1].
+ */
+export function stepTick(state, rng = Math.random) {
+  if (state.phase !== 'fighting') {
+    return null;
+  }
+
+  if (state.filledCells >= state.totalCells) {
+    finalizeGame(state);
+    return null;
+  }
+
+  if (state.roundQueue.length === 0) {
+    if (rng() < 0.5) {
+      state.roundQueue.push(1, 2);
+    } else {
+      state.roundQueue.push(2, 1);
+    }
+  }
+
+  const activePlayer = state.roundQueue.shift();
+  const opponent = 3 - activePlayer;
+
+  const ownedKeys = [];
+  for (const [key, owner] of state.cells.entries()) {
+    if (owner === activePlayer) ownedKeys.push(key);
+  }
+
+  if (ownedKeys.length === 0) {
+    state.tick += 1;
+    return {
+      type: 'none',
+      player: activePlayer,
+      tick: state.tick,
+      finished: state.phase === 'finished',
+    };
+  }
+
+  const fromKey = ownedKeys[Math.floor(rng() * ownedKeys.length)];
+  const neighbors = state.neighborMap.get(fromKey);
+  const toKey = neighbors[Math.floor(rng() * neighbors.length)];
+  const targetOwner = state.cells.get(toKey);
+
+  state.tick += 1;
+
+  if (targetOwner === null) {
+    // Check if claiming this hex merges 2+ existing distinct friendly areas
+    const preAreas = computeAreas(state);
+    const adjacentFriendlyAreaIds = new Set();
+    const targetNeighbors = state.neighborMap.get(toKey);
+    for (let i = 0; i < targetNeighbors.length; i++) {
+      const nKey = targetNeighbors[i];
+      if (state.cells.get(nKey) === activePlayer) {
+        adjacentFriendlyAreaIds.add(preAreas.cellToAreaId.get(nKey));
+      }
+    }
+    const merged = adjacentFriendlyAreaIds.size >= 2;
+    const mergedCount = adjacentFriendlyAreaIds.size;
+
+    state.cells.set(toKey, activePlayer);
+    state.filledCells += 1;
+    state.stats.expansions += 1;
+    if (merged) {
+      state.stats.merges += 1;
+    }
+
+    let finished = false;
+    if (state.filledCells >= state.totalCells) {
+      finalizeGame(state);
+      finished = true;
+    }
+
+    return {
+      type: 'expand',
+      player: activePlayer,
+      fromKey,
+      toKey,
+      merged,
+      mergedCount,
+      tick: state.tick,
+      finished,
+    };
+  }
+
+  if (targetOwner === activePlayer) {
+    state.stats.selfMoves += 1;
+    return {
+      type: 'self',
+      player: activePlayer,
+      fromKey,
+      toKey,
+      tick: state.tick,
+      finished: false,
+    };
+  }
+
+  // Clash with opponent area — no tile flipping; larger area gets +1 (ties go to attacker)
+  const { cellToAreaId, areas } = computeAreas(state);
+  const attackerArea = areas[cellToAreaId.get(fromKey)];
+  const defenderArea = areas[cellToAreaId.get(toKey)];
+  const attackerSize = attackerArea.size;
+  const defenderSize = defenderArea.size;
+
+  const attackerWins = attackerSize >= defenderSize;
+  const isTieWin = attackerSize === defenderSize;
+  const pointWinner = attackerWins ? activePlayer : opponent;
+
+  state.scores[pointWinner] += 1;
+  state.stats.clashes += 1;
+  state.stats.wins[pointWinner] += 1;
+  if (isTieWin) {
+    state.stats.tieWins[pointWinner] += 1;
+  }
+
+  return {
+    type: 'clash',
+    player: activePlayer,
+    fromKey,
+    toKey,
+    attackerSize,
+    defenderSize,
+    pointWinner,
+    isTieWin,
+    attackerAreaCells: attackerArea.cells,
+    defenderAreaCells: defenderArea.cells,
+    tick: state.tick,
+    finished: false,
+  };
+}
+
+function finalizeGame(state) {
+  state.phase = 'finished';
+  if (state.scores[1] > state.scores[2]) {
+    state.winner = 1;
+  } else if (state.scores[2] > state.scores[1]) {
+    state.winner = 2;
+  } else {
+    state.winner = 0; // Draw
+  }
+}
+
+/**
+ * Runs auto-fight until the entire board is full (with a safety tick cap).
+ */
+export function runToCompletion(state, rng = Math.random, maxTicks = 50000) {
+  let lastEvent = null;
+  let steps = 0;
+  while (state.phase === 'fighting' && steps < maxTicks) {
+    lastEvent = stepTick(state, rng);
+    steps += 1;
+  }
+  if (state.phase === 'fighting' && state.filledCells >= state.totalCells) {
+    finalizeGame(state);
+  }
+  return {
+    winner: state.winner,
+    scores: { ...state.scores },
+    ticks: state.tick,
+    stepsExecuted: steps,
+    filledCells: state.filledCells,
+    totalCells: state.totalCells,
+    stats: {
+      clashes: state.stats.clashes,
+      wins: { ...state.stats.wins },
+      tieWins: { ...state.stats.tieWins },
+      selfMoves: state.stats.selfMoves,
+      expansions: state.stats.expansions,
+      merges: state.stats.merges,
+    },
+    lastEvent,
+  };
+}
