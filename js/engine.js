@@ -54,7 +54,8 @@ export function createGame({ preset = 'standard', mode = 'ai-tactical' } = {}) {
       merges: 0,
     },
     tick: 0,
-    roundQueue: [],
+    round: 0,
+    activationQueue: [],
     winner: null, // null | 1 | 2 | 0 (draw)
     totalCells: coords.length,
     filledCells: 0,
@@ -223,8 +224,9 @@ export function countOwnedHexes(state) {
 }
 
 /**
- * Executes one auto-fight tick.
- * Fair alternating queue: every pair of turns randomly orders [1,2] or [2,1].
+ * Executes one auto-fight activation tick using Per-Area Activation.
+ * At the start of each round, every separate connected area on the board is
+ * snapshotted and queued once in a randomly shuffled order.
  */
 export function stepTick(state, rng = Math.random) {
   if (state.phase !== 'fighting') {
@@ -236,31 +238,32 @@ export function stepTick(state, rng = Math.random) {
     return null;
   }
 
-  if (state.roundQueue.length === 0) {
-    if (rng() < 0.5) {
-      state.roundQueue.push(1, 2);
-    } else {
-      state.roundQueue.push(2, 1);
+  if (state.activationQueue.length === 0) {
+    state.round += 1;
+    const { areas } = computeAreas(state);
+    for (let i = 0; i < areas.length; i++) {
+      state.activationQueue.push({
+        player: areas[i].owner,
+        cells: areas[i].cells,
+      });
+    }
+    // Fisher-Yates shuffle so activation order is completely unbiased
+    for (let i = state.activationQueue.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = state.activationQueue[i];
+      state.activationQueue[i] = state.activationQueue[j];
+      state.activationQueue[j] = tmp;
     }
   }
 
-  const activePlayer = state.roundQueue.shift();
+  if (state.activationQueue.length === 0) {
+    return null;
+  }
+
+  const activation = state.activationQueue.shift();
+  const activePlayer = activation.player;
   const opponent = 3 - activePlayer;
-
-  const ownedKeys = [];
-  for (const [key, owner] of state.cells.entries()) {
-    if (owner === activePlayer) ownedKeys.push(key);
-  }
-
-  if (ownedKeys.length === 0) {
-    state.tick += 1;
-    return {
-      type: 'none',
-      player: activePlayer,
-      tick: state.tick,
-      finished: state.phase === 'finished',
-    };
-  }
+  const ownedKeys = activation.cells;
 
   const fromKey = ownedKeys[Math.floor(rng() * ownedKeys.length)];
   const neighbors = state.neighborMap.get(fromKey);
@@ -304,6 +307,7 @@ export function stepTick(state, rng = Math.random) {
       merged,
       mergedCount,
       tick: state.tick,
+      round: state.round,
       finished,
     };
   }
@@ -316,6 +320,7 @@ export function stepTick(state, rng = Math.random) {
       fromKey,
       toKey,
       tick: state.tick,
+      round: state.round,
       finished: false,
     };
   }
@@ -350,6 +355,7 @@ export function stepTick(state, rng = Math.random) {
     attackerAreaCells: attackerArea.cells,
     defenderAreaCells: defenderArea.cells,
     tick: state.tick,
+    round: state.round,
     finished: false,
   };
 }
@@ -382,6 +388,7 @@ export function runToCompletion(state, rng = Math.random, maxTicks = 50000) {
     winner: state.winner,
     scores: { ...state.scores },
     ticks: state.tick,
+    rounds: state.round,
     stepsExecuted: steps,
     filledCells: state.filledCells,
     totalCells: state.totalCells,

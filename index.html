@@ -72,7 +72,7 @@
         <div class="flank-stats">
           <span class="stat-pair"><strong id="hexes-p1">0</strong><span>tiles</span></span>
           <span class="stat-sep" aria-hidden="true"></span>
-          <span class="stat-pair"><strong id="max-area-p1">0</strong><span>max</span></span>
+          <span class="stat-pair"><strong id="areas-p1">0</strong><span>areas</span></span>
         </div>
         <div id="pips-p1" class="pip-row" aria-label="Player 1 markers placed"></div>
       </aside>
@@ -97,7 +97,7 @@
         <div class="flank-stats">
           <span class="stat-pair"><strong id="hexes-p2">0</strong><span>tiles</span></span>
           <span class="stat-sep" aria-hidden="true"></span>
-          <span class="stat-pair"><strong id="max-area-p2">0</strong><span>max</span></span>
+          <span class="stat-pair"><strong id="areas-p2">0</strong><span>areas</span></span>
         </div>
         <div id="pips-p2" class="pip-row" aria-label="Player 2 markers placed"></div>
       </aside>
@@ -166,7 +166,7 @@
         </li>
         <li>
           <strong>Auto-Fight</strong>
-          <p>Once all markers are placed, expansion runs automatically. Each tick, a random marker reaches into a random neighboring hex.</p>
+          <p>Once all markers are placed, expansion runs automatically. Each round, every separate connected area gets one expansion attempt (a random tile inside that area reaches into a random neighbor). Merging areas makes them stronger in clashes, while keeping areas separate expands faster.</p>
         </li>
         <li>
           <strong>Clashes</strong>

@@ -75,38 +75,34 @@ export function createSimScratch(n) {
     owner: new Uint8Array(n),
     parent: new Int16Array(n),
     size: new Int16Array(n),
-    owned1: new Uint8Array(n),
-    owned2: new Uint8Array(n),
+    head: new Int16Array(n),
+    next: new Int16Array(n),
+    count: new Int16Array(n),
+    roots: new Int16Array(n),
+    members: new Uint8Array(n),
+    rootStart: new Int16Array(n),
   };
 }
 
 /**
- * Rule-faithful, allocation-free auto-fight simulator using Union-Find.
- * Matches engine.js stepTick / runToCompletion exactly.
+ * Rule-faithful, allocation-free Per-Area Activation auto-fight simulator using Union-Find.
+ * Each round, every connected area snapshots its tiles and gets 1 expansion attempt
+ * in a randomly shuffled order. Matches engine.js stepTick / runToCompletion exactly.
  * Returns score1 - score2 (positive = P1 wins, negative = P2 wins, 0 = draw).
  */
 export function fastAutoFight(board, initialOwner, seed, scratch = createSimScratch(board.n)) {
   const n = board.n;
   const adj = board.adj;
   const deg = board.deg;
-  const { owner, parent, size, owned1, owned2 } = scratch;
+  const { owner, parent, size, head, next, count, roots, members, rootStart } = scratch;
 
   owner.set(initialOwner);
-  let c1 = 0;
-  let c2 = 0;
   let filled = 0;
 
   for (let i = 0; i < n; i++) {
     parent[i] = i;
     size[i] = 1;
-    const o = owner[i];
-    if (o === 1) {
-      owned1[c1++] = i;
-      filled++;
-    } else if (o === 2) {
-      owned2[c2++] = i;
-      filled++;
-    }
+    if (owner[i] !== 0) filled++;
   }
 
   const find = (x) => {
@@ -141,61 +137,76 @@ export function fastAutoFight(board, initialOwner, seed, scratch = createSimScra
   }
 
   let s = (seed | 0) || 0x9e3779b9;
+  const nextRand = () => {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    return s >>> 0;
+  };
+
   let score1 = 0;
   let score2 = 0;
-  let queued = 0;
 
   while (filled < n) {
-    let p;
-    if (queued !== 0) {
-      p = queued;
-      queued = 0;
-    } else {
-      s ^= s << 13;
-      s ^= s >>> 17;
-      s ^= s << 5;
-      if ((s & 1) === 0) {
-        p = 1;
-        queued = 2;
-      } else {
-        p = 2;
-        queued = 1;
+    head.fill(-1);
+    let numRoots = 0;
+
+    for (let i = 0; i < n; i++) {
+      if (owner[i] === 0) continue;
+      const r = find(i);
+      if (head[r] === -1) {
+        roots[numRoots++] = r;
+        count[r] = 0;
+      }
+      next[i] = head[r];
+      head[r] = i;
+      count[r]++;
+    }
+
+    if (numRoots === 0) break;
+
+    let pos = 0;
+    for (let k = 0; k < numRoots; k++) {
+      const r = roots[k];
+      rootStart[r] = pos;
+      for (let u = head[r]; u !== -1; u = next[u]) {
+        members[pos++] = u;
       }
     }
 
-    const list = p === 1 ? owned1 : owned2;
-    const len = p === 1 ? c1 : c2;
-    if (len === 0) continue;
+    // Fisher-Yates shuffle activation order across all areas
+    for (let k = numRoots - 1; k > 0; k--) {
+      const j = nextRand() % (k + 1);
+      const tmp = roots[k];
+      roots[k] = roots[j];
+      roots[j] = tmp;
+    }
 
-    s ^= s << 13;
-    s ^= s >>> 17;
-    s ^= s << 5;
-    const from = list[(s >>> 0) % len];
+    for (let k = 0; k < numRoots && filled < n; k++) {
+      const r = roots[k];
+      const len = count[r];
+      const from = members[rootStart[r] + (nextRand() % len)];
+      const p = owner[from];
+      const to = adj[from][nextRand() % deg[from]];
+      const tOwner = owner[to];
 
-    s ^= s << 13;
-    s ^= s >>> 17;
-    s ^= s << 5;
-    const to = adj[from][(s >>> 0) % deg[from]];
-    const tOwner = owner[to];
-
-    if (tOwner === 0) {
-      owner[to] = p;
-      filled++;
-      if (p === 1) owned1[c1++] = to;
-      else owned2[c2++] = to;
-      const ns = adj[to];
-      for (let j = 0; j < ns.length; j++) {
-        if (owner[ns[j]] === p) union(to, ns[j]);
-      }
-    } else if (tOwner !== p) {
-      const aSize = size[find(from)];
-      const dSize = size[find(to)];
-      if (aSize >= dSize) {
-        if (p === 1) score1++;
-        else score2++;
-      } else {
-        if (p === 1) score2++;
-        else score1++;
+      if (tOwner === 0) {
+        owner[to] = p;
+        filled++;
+        const ns = adj[to];
+        for (let j = 0; j < ns.length; j++) {
+          if (owner[ns[j]] === p) union(to, ns[j]);
+        }
+      } else if (tOwner !== p) {
+        const aSize = size[find(from)];
+        const dSize = size[find(to)];
+        if (aSize >= dSize) {
+          if (p === 1) score1++;
+          else score2++;
+        } else {
+          if (p === 1) score2++;
+          else score1++;
+        }
       }
     }
   }
@@ -539,51 +550,61 @@ export function extractBoardFeatures(board, owner, me, outBuf, scratch) {
     if (d < 99) oppMinMeSum += d;
   }
 
-  // Exact first-tick clash probability and winning/tied contact borders
-  let myWinClashProb = 0;
-  let oppWinClashProb = 0;
+  // Exact Per-Area Activation round-1 expansion rate and clash expectation
+  // Each connected area c activates once per round, picking u uniformly from c (1 / compSize[c]).
+  let myAreaExpandSum = 0;
+  let oppAreaExpandSum = 0;
+  let myWinClashRate = 0;
+  let oppWinClashRate = 0;
   let myWinningEdges = 0;
   let oppWinningEdges = 0;
   let tiedEdges = 0;
 
-  if (myCount > 0 && oppCount > 0) {
-    const invMy = 1 / myCount;
-    const invOpp = 1 / oppCount;
-
-    for (let a = 0; a < myCount; a++) {
-      const u = myStones[a];
-      const su = compSize[compId[u]];
-      const invDeg = 1 / deg[u];
-      const uns = adj[u];
-      for (let j = 0; j < uns.length; j++) {
-        const v = uns[j];
-        if (owner[v] !== opp) continue;
+  for (let a = 0; a < myCount; a++) {
+    const u = myStones[a];
+    const su = compSize[compId[u]];
+    const invArea = 1 / su;
+    const invDeg = 1 / deg[u];
+    const uns = adj[u];
+    let empties = 0;
+    for (let j = 0; j < uns.length; j++) {
+      const v = uns[j];
+      const ov = owner[v];
+      if (ov === 0) {
+        empties++;
+      } else if (ov === opp) {
         const sv = compSize[compId[v]];
-        if (su >= sv) myWinClashProb += invDeg * invMy;
-        else oppWinClashProb += invDeg * invMy;
+        if (su >= sv) myWinClashRate += invDeg * invArea;
+        else oppWinClashRate += invDeg * invArea;
         if (su > sv) myWinningEdges++;
         else if (sv > su) oppWinningEdges++;
         else tiedEdges++;
       }
     }
-
-    for (let a = 0; a < oppCount; a++) {
-      const u = oppStones[a];
-      const su = compSize[compId[u]];
-      const invDeg = 1 / deg[u];
-      const uns = adj[u];
-      for (let j = 0; j < uns.length; j++) {
-        const v = uns[j];
-        if (owner[v] !== me) continue;
-        const sv = compSize[compId[v]];
-        if (su >= sv) oppWinClashProb += invDeg * invOpp;
-        else myWinClashProb += invDeg * invOpp;
-      }
-    }
+    myAreaExpandSum += empties * invDeg * invArea;
   }
 
-  const myExpandProb = myCount > 0 ? myExpandSum / myCount : 0;
-  const oppExpandProb = oppCount > 0 ? oppExpandSum / oppCount : 0;
+  for (let a = 0; a < oppCount; a++) {
+    const u = oppStones[a];
+    const su = compSize[compId[u]];
+    const invArea = 1 / su;
+    const invDeg = 1 / deg[u];
+    const uns = adj[u];
+    let empties = 0;
+    for (let j = 0; j < uns.length; j++) {
+      const v = uns[j];
+      const ov = owner[v];
+      if (ov === 0) {
+        empties++;
+      } else if (ov === me) {
+        const sv = compSize[compId[v]];
+        if (su >= sv) oppWinClashRate += invDeg * invArea;
+        else myWinClashRate += invDeg * invArea;
+      }
+    }
+    oppAreaExpandSum += empties * invDeg * invArea;
+  }
+
   const myMeanCenter = myCount > 0 ? myDistCenterSum / myCount : radius;
   const oppMeanCenter = oppCount > 0 ? oppDistCenterSum / oppCount : radius;
   const myMeanDeg = myCount > 0 ? myDegSum / myCount : 3;
@@ -591,9 +612,9 @@ export function extractBoardFeatures(board, owner, me, outBuf, scratch) {
   const mySpread = myPairs > 0 ? myPairSum / myPairs : 0;
   const oppSpread = oppPairs > 0 ? oppPairSum / oppPairs : 0;
   const myMeanMinOpp = myCount > 0 && oppCount > 0 ? myMinOppSum / myCount : radius;
-  const oppMeanMinMe = myCount > 0 && oppCount > 0 ? oppMinMeSum / oppCount : radius;
+  const oppMeanMinMe = myCount > 0 && oppCount > 0 ? oppMinMeSum / myCount : radius;
 
-  outBuf[0] = myExpandProb - oppExpandProb;
+  outBuf[0] = (myAreaExpandSum - oppAreaExpandSum) / 5;
   outBuf[1] = (myUniqueF1 - oppUniqueF1) / n;
   outBuf[2] = (myUniqueF2 - oppUniqueF2) / n;
   outBuf[3] = (myVoronoi - oppVoronoi) / n;
@@ -604,7 +625,7 @@ export function extractBoardFeatures(board, owner, me, outBuf, scratch) {
   outBuf[8] = (myTrappedStones - oppTrappedStones) / 4;
   outBuf[9] = (myTrappedAreas - oppTrappedAreas) / 3;
   outBuf[10] = (myLowLibAreas - oppLowLibAreas) / 3;
-  outBuf[11] = myWinClashProb - oppWinClashProb;
+  outBuf[11] = (myWinClashRate - oppWinClashRate) / 3;
   outBuf[12] = (myWinningEdges - oppWinningEdges) / 6;
   outBuf[13] = tiedEdges / 6;
   outBuf[14] = (oppMeanCenter - myMeanCenter) / radius;

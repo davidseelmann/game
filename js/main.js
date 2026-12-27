@@ -10,10 +10,10 @@ import { chooseAIMove } from './ai.js';
 import { BoardRenderer } from './renderer.js';
 
 const SPEED_MS = {
-  1: 300,
-  2: 140,
-  4: 60,
-  8: 18,
+  1: 220,
+  2: 110,
+  4: 45,
+  8: 14,
 };
 
 const AI_DELAY_MS = 180;
@@ -32,8 +32,8 @@ const dom = {
   scoreP2: document.getElementById('score-p2'),
   hexesP1: document.getElementById('hexes-p1'),
   hexesP2: document.getElementById('hexes-p2'),
-  maxAreaP1: document.getElementById('max-area-p1'),
-  maxAreaP2: document.getElementById('max-area-p2'),
+  areasP1: document.getElementById('areas-p1'),
+  areasP2: document.getElementById('areas-p2'),
   pipsP1: document.getElementById('pips-p1'),
   pipsP2: document.getElementById('pips-p2'),
 
@@ -227,8 +227,8 @@ function syncUI() {
 
   dom.hexesP1.textContent = String(ownedCounts[1]);
   dom.hexesP2.textContent = String(ownedCounts[2]);
-  dom.maxAreaP1.textContent = String(areasInfo.largestByPlayer[1]);
-  dom.maxAreaP2.textContent = String(areasInfo.largestByPlayer[2]);
+  dom.areasP1.textContent = String(areasInfo.countByPlayer[1]);
+  dom.areasP2.textContent = String(areasInfo.countByPlayer[2]);
 
   renderPips(dom.pipsP1, state.markersPlaced[1], state.markersPerPlayer);
   renderPips(dom.pipsP2, state.markersPlaced[2], state.markersPerPlayer);
@@ -272,7 +272,7 @@ function syncUI() {
     } else {
       dom.verdictTitle.textContent = 'Draw';
     }
-    dom.verdictMeta.textContent = `${state.stats.clashes} clashes · ${state.tick} ticks · ${state.stats.tieWins[1]}/${state.stats.tieWins[2]} ties`;
+    dom.verdictMeta.textContent = `${state.stats.clashes} clashes · ${state.round} rounds · ${state.stats.tieWins[1]}/${state.stats.tieWins[2]} ties`;
   }
 
   const interactive = isPrep && !isAIThinking && (!isAIMode() || state.currentPlayer === 1);
