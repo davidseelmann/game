@@ -22,6 +22,7 @@ import {
   savePlayerElo,
 } from './elo.js';
 import { DEFAULT_PREFS, loadPrefs, savePrefs } from './prefs.js';
+import { createSpeedController, normalizeSpeedMode } from './speed.js';
 import {
   ACHIEVEMENTS,
   getAchievementSummary,
@@ -39,13 +40,6 @@ import {
   spawnSparkleBurst,
   spawnVictoryConfetti,
 } from './juice.js';
-
-const SPEED_MS = {
-  1: 220,
-  2: 110,
-  4: 45,
-  8: 14,
-};
 
 const AI_DELAY_MS = 260;
 const RULES_SEEN_KEY = 'hexclash.rulesSeen.v1';
@@ -168,8 +162,9 @@ const ICON_PAUSE = '<rect x="2.5" y="2" width="3" height="10" rx="0.8" /><rect x
 const ICON_PLAY = '<polygon points="3,1.8 12,7 3,12.2" />';
 
 const initialPrefs = loadPrefs();
+const speedController = createSpeedController(initialPrefs.speed);
 let state = null;
-let speed = initialPrefs.speed;
+let speed = speedController.getMode();
 let animationsEnabled = initialPrefs.animations;
 let isPaused = false;
 let isAIThinking = false;
@@ -273,6 +268,7 @@ function handleAchievementEvent(eventName, payload = {}) {
     eventName === 'match_complete' ||
     eventName === 'open_rules' ||
     eventName === 'watch_replay' ||
+    eventName === 'use_speed_fast' ||
     eventName === 'use_speed_8x' ||
     eventName === 'use_pause' ||
     eventName === 'use_skip'
@@ -640,6 +636,7 @@ function clearTimers() {
 
 function startNewGame() {
   clearTimers();
+  speedController.reset();
   isPaused = false;
   isAIThinking = false;
   isReplayMode = false;
@@ -676,6 +673,7 @@ function startReplay() {
   handleAchievementEvent('watch_replay');
 
   clearTimers();
+  speedController.reset();
   isReplayMode = true;
   isPaused = false;
   isAIThinking = false;
@@ -812,6 +810,7 @@ function handleHexClick(key) {
 
   if (result.transitionedToFight) {
     evaluatePrepSnapshot();
+    speedController.reset();
     clearTurnToast();
     syncUI({ bounceAreaKeys: bounceKeys });
     triggerPlacementJuice(key, result.player);
@@ -848,6 +847,7 @@ function queueAIMove() {
     if (!aiKey) {
       clearTurnToast();
       state.phase = 'fighting';
+      speedController.reset();
       syncUI();
       scheduleNextTick(300);
       return;
@@ -861,6 +861,7 @@ function queueAIMove() {
 
     if (result.transitionedToFight) {
       evaluatePrepSnapshot();
+      speedController.reset();
       clearTurnToast();
       scheduleNextTick(380);
     } else if (state.phase === 'prep' && isComputerPlayer(state.currentPlayer)) {
@@ -878,42 +879,78 @@ function scheduleNextTick(delayOverride = null) {
   }
   if (!state || state.phase !== 'fighting' || isPaused) return;
 
-  const delay = delayOverride !== null ? delayOverride : SPEED_MS[speed] || 300;
+  const plan = speedController.getPlan();
+  const delay = delayOverride !== null ? delayOverride : plan.delayMs;
   tickTimer = setTimeout(() => {
     tickTimer = null;
-    runOneTick();
+    runTickStep();
   }, delay);
 }
 
-function runOneTick() {
+function runTickStep() {
   if (!state || state.phase !== 'fighting' || isPaused) return;
 
-  const event = stepTick(state, fightRng);
-  if (!event) {
+  const plan = speedController.getPlan();
+  const { profile, batchSize } = plan;
+
+  const events = [];
+  for (let i = 0; i < batchSize; i++) {
+    const ev = stepTick(state, fightRng);
+    if (!ev) break;
+    speedController.recordEvent(ev);
+    events.push(ev);
+    if (ev.type === 'expand' || ev.finished || state.phase === 'finished') {
+      break;
+    }
+  }
+
+  if (events.length === 0) {
     syncUI();
     return;
   }
 
+  const lastEvent = events[events.length - 1];
   const bounceKeys =
-    animationsEnabled && speed <= 4 && event.type === 'expand' ? new Set([event.toKey]) : null;
+    animationsEnabled && profile.enableBadgeBounce && lastEvent.type === 'expand'
+      ? new Set([lastEvent.toKey])
+      : null;
 
   syncUI({ bounceAreaKeys: bounceKeys });
 
   if (animationsEnabled) {
-    if (event.type === 'clash' || event.type === 'self') {
-      renderer.playEventFX(event, { fastMode: speed >= 8 });
-    } else if (event.type === 'expand') {
-      renderer.playClaimPopFX(event.toKey, event.player);
-      if (event.merged && speed <= 4) {
-        const mergePt = renderer.getHexClientPoint(event.toKey);
-        if (mergePt) {
-          spawnSparkleBurst(mergePt.x, mergePt.y, { color: '#FFF066', count: 8, spread: 42 });
+    if (events.length === 1) {
+      if (lastEvent.type === 'clash' || lastEvent.type === 'self') {
+        renderer.playEventFX(lastEvent, { pace: profile.fxPace });
+      } else if (lastEvent.type === 'expand') {
+        renderer.playClaimPopFX(lastEvent.toKey, lastEvent.player);
+        if (lastEvent.merged && profile.enableMergeSparkles) {
+          const mergePt = renderer.getHexClientPoint(lastEvent.toKey);
+          if (mergePt) {
+            spawnSparkleBurst(mergePt.x, mergePt.y, { color: '#FFF066', count: 8, spread: 42 });
+          }
         }
+      }
+    } else {
+      const clashEvents = events.filter((ev) => ev.type === 'clash');
+      const toShow = clashEvents.slice(-profile.maxClashFxPerBatch);
+      for (const clashEv of toShow) {
+        renderer.playEventFX(clashEv, { pace: profile.fxPace });
+      }
+      if (lastEvent.type === 'expand') {
+        renderer.playClaimPopFX(lastEvent.toKey, lastEvent.player);
+        if (lastEvent.merged && profile.enableMergeSparkles) {
+          const mergePt = renderer.getHexClientPoint(lastEvent.toKey);
+          if (mergePt) {
+            spawnSparkleBurst(mergePt.x, mergePt.y, { color: '#FFF066', count: 8, spread: 42 });
+          }
+        }
+      } else if (profile.showDudWhenBatched && lastEvent.type === 'self') {
+        renderer.playEventFX(lastEvent, { pace: profile.fxPace });
       }
     }
   }
 
-  if (event.finished || state.phase === 'finished') {
+  if (lastEvent.finished || state.phase === 'finished') {
     clearTimers();
     isPaused = false;
     syncUI();
@@ -1093,7 +1130,7 @@ function syncUI({ bounceAreaKeys = null } = {}) {
   }
 
   for (const btn of dom.speedButtons) {
-    btn.classList.toggle('is-selected', Number(btn.dataset.speed) === speed);
+    btn.classList.toggle('is-selected', btn.dataset.speed === speed);
   }
 
   dom.railPrep.hidden = !isPrep;
@@ -1221,9 +1258,10 @@ dom.btnSkip.addEventListener('click', handleSkipToEnd);
 
 for (const btn of dom.speedButtons) {
   btn.addEventListener('click', () => {
-    speed = Number(btn.dataset.speed) || DEFAULT_PREFS.speed;
+    speed = normalizeSpeedMode(btn.dataset.speed) ?? DEFAULT_PREFS.speed;
+    speedController.setMode(speed);
     persistCurrentPrefs();
-    if (speed === 8) handleAchievementEvent('use_speed_8x');
+    if (speed === 'fast') handleAchievementEvent('use_speed_fast');
     syncUI();
     if (state && state.phase === 'fighting' && !isPaused) {
       scheduleNextTick();

@@ -149,3 +149,15 @@ test('deterministic mulberry32 replay produces identical scores, stats, and winn
   const replay = playOnce();
   assert.deepEqual(replay, first);
 });
+
+test('both use_speed_fast and legacy use_speed_8x unlock speed_demon', () => {
+  const storeFast = createDefaultStore();
+  const unlockedFast = recordAchievementEvent(storeFast, 'use_speed_fast');
+  assert.ok(unlockedFast.some((a) => a.id === 'speed_demon'));
+  assert.ok(storeFast.unlocked.speed_demon);
+
+  const storeLegacy = createDefaultStore();
+  const unlockedLegacy = recordAchievementEvent(storeLegacy, 'use_speed_8x');
+  assert.ok(unlockedLegacy.some((a) => a.id === 'speed_demon'));
+  assert.ok(storeLegacy.unlocked.speed_demon);
+});

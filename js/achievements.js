@@ -40,7 +40,7 @@ export const ACHIEVEMENTS = Object.freeze([
     (s) => s.rulesOpened >= 1),
   ach('instant_replay', 'Instant Replay', 'Watch a match replay from start to finish.', 'common', 'Discovery', '🎬',
     (s) => s.replaysWatched >= 1),
-  ach('speed_demon', 'Ludicrous Speed', 'Crank auto-fight playback up to 8×.', 'common', 'Discovery', '⏩',
+  ach('speed_demon', 'Ludicrous Speed', 'Crank auto-fight playback up to Fast.', 'common', 'Discovery', '⏩',
     (s) => s.usedSpeed8x),
   ach('tactical_pause', 'Hold the Line', 'Pause an auto-fight mid-clash.', 'common', 'Discovery', '⏸️',
     (s) => s.usedPause),
@@ -410,6 +410,7 @@ export function recordAchievementEvent(store, eventName, payload = {}) {
       s.replaysWatched += 1;
       break;
 
+    case 'use_speed_fast':
     case 'use_speed_8x':
       s.usedSpeed8x = true;
       break;

@@ -22,20 +22,21 @@
   <script type="importmap">
     {
       "imports": {
-        "./js/engine.js": "./js/engine.js?v=20261227-12",
-        "./js/ai.js": "./js/ai.js?v=20261227-12",
-        "./js/ai-weights.js": "./js/ai-weights.js?v=20261227-12",
-        "./js/fast-sim.js": "./js/fast-sim.js?v=20261227-12",
-        "./js/elo.js": "./js/elo.js?v=20261227-12",
-        "./js/hex.js": "./js/hex.js?v=20261227-12",
-        "./js/renderer.js": "./js/renderer.js?v=20261227-12",
-        "./js/juice.js": "./js/juice.js?v=20261227-12",
-        "./js/achievements.js": "./js/achievements.js?v=20261227-12",
-        "./js/prefs.js": "./js/prefs.js?v=20261227-12"
+        "./js/engine.js": "./js/engine.js?v=20261227-13",
+        "./js/ai.js": "./js/ai.js?v=20261227-13",
+        "./js/ai-weights.js": "./js/ai-weights.js?v=20261227-13",
+        "./js/fast-sim.js": "./js/fast-sim.js?v=20261227-13",
+        "./js/elo.js": "./js/elo.js?v=20261227-13",
+        "./js/hex.js": "./js/hex.js?v=20261227-13",
+        "./js/renderer.js": "./js/renderer.js?v=20261227-13",
+        "./js/juice.js": "./js/juice.js?v=20261227-13",
+        "./js/achievements.js": "./js/achievements.js?v=20261227-13",
+        "./js/prefs.js": "./js/prefs.js?v=20261227-13",
+        "./js/speed.js": "./js/speed.js?v=20261227-13"
       }
     }
   </script>
-  <link rel="stylesheet" href="./styles.css?v=20261227-12" />
+  <link rel="stylesheet" href="./styles.css?v=20261227-13" />
 </head>
 <body>
   <!-- Rich Deep Twilight-Slate Tabletop Arena Atmosphere -->
@@ -329,10 +330,9 @@
           </button>
 
           <div class="speed-group" role="group" aria-label="Playback speed">
-            <button class="btn-speed text-stroke" type="button" data-speed="1" id="speed-1x">1×</button>
-            <button class="btn-speed text-stroke" type="button" data-speed="2" id="speed-2x">2×</button>
-            <button class="btn-speed is-selected text-stroke" type="button" data-speed="4" id="speed-4x">4×</button>
-            <button class="btn-speed text-stroke" type="button" data-speed="8" id="speed-8x">8×</button>
+            <button class="btn-speed text-stroke" type="button" data-speed="slow" id="speed-slow" title="Slow — analyze every clash and move">Slow</button>
+            <button class="btn-speed is-selected text-stroke" type="button" data-speed="normal" id="speed-normal" title="Normal — casual pace with smart acceleration">Normal</button>
+            <button class="btn-speed text-stroke" type="button" data-speed="fast" id="speed-fast" title="Fast — quickly see how the battle unfolds">Fast</button>
           </div>
 
           <button id="btn-skip" class="btn-juicy btn-amber btn-fight-ctrl" type="button">
@@ -579,6 +579,6 @@
   <!-- Dedicated Particle & Flying Star Overlay -->
   <div id="fx-overlay" class="fx-overlay" aria-hidden="true"></div>
 
-  <script type="module" src="./js/main.js?v=20261227-12"></script>
+  <script type="module" src="./js/main.js?v=20261227-13"></script>
 </body>
 </html>

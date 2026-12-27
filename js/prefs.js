@@ -1,9 +1,13 @@
+import { DEFAULT_SPEED_MODE, SPEED_MODES, normalizeSpeedMode } from './speed.js';
+
+export { normalizeSpeedMode };
+
 export const PREFS_STORAGE_KEY = 'hexclash.prefs.v1';
 
 export const DEFAULT_PREFS = Object.freeze({
   mode: 'ai-easy',
   preset: 'standard',
-  speed: 4,
+  speed: DEFAULT_SPEED_MODE,
   animations: true,
 });
 
@@ -18,7 +22,7 @@ export const VALID_MODES = Object.freeze([
 ]);
 
 export const VALID_PRESETS = Object.freeze(['small', 'standard', 'large']);
-export const VALID_SPEEDS = Object.freeze([1, 2, 4, 8]);
+export const VALID_SPEEDS = SPEED_MODES;
 
 const LEGACY_MODE_MAP = Object.freeze({
   'ai-random': 'ai-easy',
@@ -58,8 +62,7 @@ export function loadPrefs(storage = globalThis.localStorage) {
 
     const mode = normalizeMode(parsed.mode) ?? DEFAULT_PREFS.mode;
     const preset = VALID_PRESETS.includes(parsed.preset) ? parsed.preset : DEFAULT_PREFS.preset;
-    const speedNum = Number(parsed.speed);
-    const speed = VALID_SPEEDS.includes(speedNum) ? speedNum : DEFAULT_PREFS.speed;
+    const speed = normalizeSpeedMode(parsed.speed) ?? DEFAULT_PREFS.speed;
     const animations = typeof parsed.animations === 'boolean' ? parsed.animations : DEFAULT_PREFS.animations;
 
     return { mode, preset, speed, animations };
@@ -79,8 +82,7 @@ export function savePrefs(prefs, storage = globalThis.localStorage) {
     const input = prefs && typeof prefs === 'object' ? prefs : {};
     const mode = normalizeMode(input.mode) ?? DEFAULT_PREFS.mode;
     const preset = VALID_PRESETS.includes(input.preset) ? input.preset : DEFAULT_PREFS.preset;
-    const speedNum = Number(input.speed);
-    const speed = VALID_SPEEDS.includes(speedNum) ? speedNum : DEFAULT_PREFS.speed;
+    const speed = normalizeSpeedMode(input.speed) ?? DEFAULT_PREFS.speed;
     const animations = typeof input.animations === 'boolean' ? input.animations : DEFAULT_PREFS.animations;
 
     storage.setItem(PREFS_STORAGE_KEY, JSON.stringify({ mode, preset, speed, animations }));

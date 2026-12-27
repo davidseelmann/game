@@ -608,28 +608,42 @@ export class BoardRenderer {
     setTimeout(() => wrap.remove(), 280);
   }
 
-  playEventFX(event, { fastMode = false } = {}) {
+  playEventFX(event, { fastMode = false, pace = null } = {}) {
     if (!event) return;
 
-    while (this.layers.fx.childElementCount > 18) {
-      this.layers.fx.removeChild(this.layers.fx.firstChild);
+    const effectivePace = pace || (fastMode ? 'fast' : 'normal');
+    const paceClass =
+      effectivePace === 'fast' ? ' is-fast' : effectivePace === 'slow' ? ' is-slow' : '';
+
+    while (this.layers.fx.childElementCount >= 28) {
+      const oldestDud =
+        typeof this.layers.fx.querySelector === 'function'
+          ? this.layers.fx.querySelector('.fx-dud-wrap')
+          : null;
+      const toRemove = oldestDud || this.layers.fx.firstChild;
+      if (!toRemove) break;
+      this.layers.fx.removeChild(toRemove);
     }
 
     if (event.type === 'self') {
       const pos = this.positions.get(event.toKey) || this.positions.get(event.fromKey);
       if (!pos) return;
 
-      const wrap = el('g', { transform: `translate(${pos.x.toFixed(2)}, ${pos.y.toFixed(2)})` });
+      const wrap = el('g', {
+        class: 'fx-dud-wrap',
+        transform: `translate(${pos.x.toFixed(2)}, ${pos.y.toFixed(2)})`,
+      });
       wrap.appendChild(
         el('circle', {
-          class: `fx-dud-circle${fastMode ? ' is-fast' : ''}`,
+          class: `fx-dud-circle${paceClass}`,
           cx: '0',
           cy: '0',
           r: (this.drawSize * 0.165).toFixed(2),
         })
       );
       this.layers.fx.appendChild(wrap);
-      setTimeout(() => wrap.remove(), fastMode ? 210 : 300);
+      const dudCleanupMs = effectivePace === 'fast' ? 210 : effectivePace === 'slow' ? 420 : 300;
+      setTimeout(() => wrap.remove(), dudCleanupMs);
       return;
     }
 
@@ -641,15 +655,16 @@ export class BoardRenderer {
 
     const midX = (pA.x + pB.x) / 2;
     const midY = (pA.y + pB.y) / 2;
-    const scale = (this.drawSize / 34).toFixed(3);
+    const scale = ((this.drawSize / 34) * 1.65).toFixed(3);
     const attackerWon = event.pointWinner === event.player;
     const stateClass = attackerWon ? `is-win is-p${event.player}` : 'is-loss';
 
     const wrap = el('g', {
+      class: 'fx-clash-wrap',
       transform: `translate(${midX.toFixed(2)}, ${midY.toFixed(2)}) scale(${scale})`,
     });
     const swords = el('g', {
-      class: `fx-clash-swords ${stateClass}${fastMode ? ' is-fast' : ''}`,
+      class: `fx-clash-swords ${stateClass}${paceClass}`,
     });
 
     const makeSword = (sideClass) => {
@@ -657,34 +672,51 @@ export class BoardRenderer {
       g.append(
         el('path', {
           class: 'fx-sword-blade',
-          d: 'M 0,-7.4 L 1.6,-5.0 L 1.15,2.2 L -1.15,2.2 L -1.6,-5.0 Z',
+          d: 'M 0,-8.6 L 2.1,-5.4 L 1.5,2.4 L -1.5,2.4 L -2.1,-5.4 Z',
         }),
         el('path', {
           class: 'fx-sword-hilt',
-          d: 'M -3.2,2.1 L 3.2,2.1 L 3.2,3.5 L -3.2,3.5 Z',
+          d: 'M -3.9,2.2 L 3.9,2.2 L 3.9,3.8 L -3.9,3.8 Z',
         }),
         el('path', {
           class: 'fx-sword-hilt',
-          d: 'M -0.9,3.5 L 0.9,3.5 L 0.9,6.0 L -0.9,6.0 Z',
+          d: 'M -1.15,3.8 L 1.15,3.8 L 1.15,6.8 L -1.15,6.8 Z',
         })
       );
       return g;
     };
 
-    swords.append(makeSword('fx-sword-l'), makeSword('fx-sword-r'));
+    swords.append(
+      el('circle', {
+        class: 'fx-clash-ring',
+        cx: '0',
+        cy: '0',
+        r: '10.5',
+      }),
+      el('circle', {
+        class: 'fx-clash-back',
+        cx: '0',
+        cy: '0',
+        r: '9.8',
+      }),
+      makeSword('fx-sword-l'),
+      makeSword('fx-sword-r')
+    );
+
     if (attackerWon) {
       swords.appendChild(
         el('circle', {
           class: 'fx-sword-glint',
           cx: '0',
           cy: '-0.4',
-          r: '1.7',
+          r: '2.6',
         })
       );
     }
 
     wrap.appendChild(swords);
     this.layers.fx.appendChild(wrap);
-    setTimeout(() => wrap.remove(), fastMode ? 260 : 390);
+    const clashCleanupMs = effectivePace === 'fast' ? 330 : effectivePace === 'slow' ? 660 : 500;
+    setTimeout(() => wrap.remove(), clashCleanupMs);
   }
 }
