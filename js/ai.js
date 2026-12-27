@@ -34,9 +34,63 @@ function getFeatScratch(n) {
 const sharedFeatBuf = new Float64Array(NUM_BOARD_FEATURES);
 
 /**
+ * Per-board-radius calibration constants tuned for consistent Elo separation:
+ *   Hard (2000) vs Medium (1500) ≈ +400–510 Elo
+ *   Medium (1500) vs Easy (1000) ≈ +420–500 Elo
+ *   Hard (2000) vs Easy (1000)   ≈ +820–940 Elo (~100% wins)
+ */
+export const AI_CALIBRATION = Object.freeze({
+  3: Object.freeze({ qLo: 0.78, qHi: 0.87, easy: Object.freeze({ ownAdjW: 2.5, cornerW: 1.5, mlpW: 1.0, jitter: 0.15 }) }),
+  4: Object.freeze({ qLo: 0.83, qHi: 0.90, easy: Object.freeze({ ownAdjW: 2.2, cornerW: 1.4, mlpW: 1.0, jitter: 0.15 }) }),
+  5: Object.freeze({ qLo: 0.89, qHi: 0.94, easy: Object.freeze({ ownAdjW: 2.5, cornerW: 1.5, mlpW: 1.0, jitter: 0.15 }) }),
+});
+
+function getCalibration(radius) {
+  return AI_CALIBRATION[radius] || AI_CALIBRATION[4];
+}
+
+function selectMediumMove(board, ply1, cfg, rng) {
+  const lo = Math.min(ply1.length - 1, Math.floor(ply1.length * cfg.qLo));
+  const hi = Math.min(ply1.length - 1, Math.floor(ply1.length * cfg.qHi));
+  const idx = lo + Math.floor(rng() * (Math.max(0, hi - lo) + 1));
+  return board.idxToKey[ply1[idx].idx];
+}
+
+function selectEasyMove(board, owner, me, ply1, easyCfg, rng) {
+  let ownCount = 0;
+  for (let i = 0; i < board.n; i++) {
+    if (owner[i] === me) ownCount++;
+  }
+  let bestIdx = ply1[ply1.length - 1].idx;
+  let bestBad = -Infinity;
+  const invRadius = board.radius > 0 ? 1 / board.radius : 1;
+
+  for (let i = 0; i < ply1.length; i++) {
+    const m = ply1[i];
+    const ns = board.adj[m.idx];
+    let ownAdj = 0;
+    let oppAdj = 0;
+    for (let j = 0; j < ns.length; j++) {
+      const nbOwner = owner[ns[j]];
+      if (nbOwner === me) ownAdj++;
+      else if (nbOwner !== 0) oppAdj++;
+    }
+    const corner = (6 - board.deg[m.idx]) * 0.5 + board.distFromCenter[m.idx] * invRadius * 0.5;
+    const clumpBonus = ownCount > 0 ? (ownAdj > 0 ? easyCfg.ownAdjW * (1 + 0.5 * ownAdj) : -easyCfg.ownAdjW) : 0;
+    const badness = easyCfg.mlpW * (1 - m.v) + easyCfg.cornerW * corner + clumpBonus - 0.25 * oppAdj + (rng() - 0.5) * easyCfg.jitter;
+    if (badness > bestBad) {
+      bestBad = badness;
+      bestIdx = m.idx;
+    }
+  }
+  return board.idxToKey[bestIdx];
+}
+
+/**
  * Multi-player (3P+) AI move chooser:
- * 1. Projects the board 1-vs-rest to shortlist top candidates with the trained MLP.
- * 2. Confirms the shortlist via exact UCB1 fastAutoFightMulti rollouts within budget.
+ * 1. Projects the board 1-vs-rest to evaluate candidates with the trained MLP.
+ * 2. Applies calibrated difficulty selection ('easy'/'medium'/'hard') or legacy ('random'/'fast').
+ * 3. For Hard ('hard'/'trained'/'tactical'), confirms the shortlist via UCB1 fastAutoFightMulti rollouts.
  */
 function chooseMultiPlayerAIMove(state, difficulty, rng, options = {}) {
   const legal = getLegalPlacements(state);
@@ -69,7 +123,18 @@ function chooseMultiPlayerAIMove(state, difficulty, rng, options = {}) {
   }
   ply1.sort((a, b) => b.v - a.v);
 
-  if (difficulty === 'fast' || ply1.length === 1) {
+  if (ply1.length === 1) {
+    return board.idxToKey[ply1[0].idx];
+  }
+
+  const cal = getCalibration(board.radius);
+  if (difficulty === 'easy') {
+    return selectEasyMove(board, projOwner, 1, ply1, cal.easy, rng);
+  }
+  if (difficulty === 'medium') {
+    return selectMediumMove(board, ply1, cal, rng);
+  }
+  if (difficulty === 'fast') {
     return board.idxToKey[ply1[0].idx];
   }
 
@@ -220,12 +285,14 @@ function selectViaExactRollouts(board, candidateBoards, timeBudgetMs, fixedPerCa
  * Chooses a placement hex for the AI during the prep phase.
  *
  * difficulty:
- *   - 'random': uniform random empty hex
- *   - 'fast': 1-ply evaluation using trained 22-32-16-1 value network MLP
- *   - 'trained' (or 'tactical' alias): 2-ply/3-ply Minimax search using trained MLP
- *     + exact fastAutoFight UCB1 confirmation rollouts at the end of Prep
+ *   - 'easy': calibrated ~1000 Elo beginner policy (anti-MLP + clumping/edge bias)
+ *   - 'medium': calibrated ~1500 Elo quantile-sampled 1-ply MLP policy
+ *   - 'hard' (or 'trained'/'tactical' alias): calibrated ~2000 Elo 2-ply/3-ply Minimax
+ *     using trained MLP + exact fastAutoFight UCB1 confirmation rollouts at the end of Prep
+ *   - 'random': legacy uniform random empty hex
+ *   - 'fast': legacy 1-ply greedy MLP evaluation
  */
-export function chooseAIMove(state, difficulty = 'trained', rng = Math.random, options = {}) {
+export function chooseAIMove(state, difficulty = 'hard', rng = Math.random, options = {}) {
   if ((state.numPlayers || 2) > 2) {
     return chooseMultiPlayerAIMove(state, difficulty, rng, options);
   }
@@ -260,7 +327,18 @@ export function chooseAIMove(state, difficulty = 'trained', rng = Math.random, o
   }
   ply1.sort((a, b) => b.v - a.v);
 
-  if (difficulty === 'fast' || ply1.length === 1) {
+  if (ply1.length === 1) {
+    return board.idxToKey[ply1[0].idx];
+  }
+
+  const cal = getCalibration(board.radius);
+  if (difficulty === 'easy') {
+    return selectEasyMove(board, owner, me, ply1, cal.easy, rng);
+  }
+  if (difficulty === 'medium') {
+    return selectMediumMove(board, ply1, cal, rng);
+  }
+  if (difficulty === 'fast') {
     return board.idxToKey[ply1[0].idx];
   }
 

@@ -22,7 +22,7 @@ function createPlayerMap(numPlayers, initial = 0) {
  */
 export function createGame({ preset = 'standard', mode = 'ai-tactical', numPlayers } = {}) {
   const config = PRESETS[preset] || PRESETS.standard;
-  const playerCount = numPlayers ?? (mode === 'ai-3p' ? 3 : 2);
+  const playerCount = numPlayers ?? (typeof mode === 'string' && mode.startsWith('ai-3p') ? 3 : 2);
   const coords = generateBoard(config.radius);
   const coordMap = new Map();
   const validKeys = new Set();

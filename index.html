@@ -22,19 +22,20 @@
   <script type="importmap">
     {
       "imports": {
-        "./js/engine.js": "./js/engine.js?v=20261227-9",
-        "./js/ai.js": "./js/ai.js?v=20261227-9",
-        "./js/ai-weights.js": "./js/ai-weights.js?v=20261227-9",
-        "./js/fast-sim.js": "./js/fast-sim.js?v=20261227-9",
-        "./js/elo.js": "./js/elo.js?v=20261227-9",
-        "./js/hex.js": "./js/hex.js?v=20261227-9",
-        "./js/renderer.js": "./js/renderer.js?v=20261227-9",
-        "./js/juice.js": "./js/juice.js?v=20261227-9",
-        "./js/achievements.js": "./js/achievements.js?v=20261227-9"
+        "./js/engine.js": "./js/engine.js?v=20261227-10",
+        "./js/ai.js": "./js/ai.js?v=20261227-10",
+        "./js/ai-weights.js": "./js/ai-weights.js?v=20261227-10",
+        "./js/fast-sim.js": "./js/fast-sim.js?v=20261227-10",
+        "./js/elo.js": "./js/elo.js?v=20261227-10",
+        "./js/hex.js": "./js/hex.js?v=20261227-10",
+        "./js/renderer.js": "./js/renderer.js?v=20261227-10",
+        "./js/juice.js": "./js/juice.js?v=20261227-10",
+        "./js/achievements.js": "./js/achievements.js?v=20261227-10",
+        "./js/prefs.js": "./js/prefs.js?v=20261227-10"
       }
     }
   </script>
-  <link rel="stylesheet" href="./styles.css?v=20261227-9" />
+  <link rel="stylesheet" href="./styles.css?v=20261227-10" />
 </head>
 <body>
   <!-- Rich Deep Twilight-Slate Tabletop Arena Atmosphere -->
@@ -106,10 +107,12 @@
           <label class="ctrl-select" for="select-mode">
             <span class="sr-only">Opponent</span>
             <select id="select-mode" aria-label="Opponent">
-              <option value="ai-trained" selected>vs Computer</option>
-              <option value="ai-fast">vs Fast Computer</option>
-              <option value="ai-random">vs Random Computer</option>
-              <option value="ai-3p">3P (2 Computers)</option>
+              <option value="ai-easy" selected>vs Easy</option>
+              <option value="ai-medium">vs Medium</option>
+              <option value="ai-hard">vs Hard</option>
+              <option value="ai-3p-easy">3P Easy</option>
+              <option value="ai-3p-medium">3P Medium</option>
+              <option value="ai-3p-hard">3P Hard</option>
               <option value="local-2p">2P Local</option>
             </select>
           </label>
@@ -129,7 +132,7 @@
           </label>
         </div>
 
-        <div id="elo-row-p2" class="resource-pill resource-opponent" aria-label="Computer Elo rating">
+        <div id="elo-row-p2" class="resource-pill resource-opponent" aria-label="Easy Computer Elo rating">
           <span class="resource-face" aria-hidden="true">
             <span class="resource-gloss"></span>
           </span>
@@ -142,7 +145,7 @@
             </svg>
           </span>
           <span class="resource-copy">
-            <span id="elo-tag-p2" class="elo-tag">Computer</span>
+            <span id="elo-tag-p2" class="elo-tag">Easy</span>
             <strong id="elo-p2" class="elo-value text-stroke">1000</strong>
           </span>
         </div>
@@ -239,7 +242,7 @@
 
         <div class="flank-head">
           <span class="swatch swatch-p2" aria-hidden="true"></span>
-          <span id="label-p2" class="flank-name text-stroke">Computer</span>
+          <span id="label-p2" class="flank-name text-stroke">Easy Computer</span>
         </div>
 
         <div class="flank-score-wrap">
@@ -313,9 +316,9 @@
           </button>
 
           <div class="speed-group" role="group" aria-label="Playback speed">
-            <button class="btn-speed is-selected text-stroke" type="button" data-speed="1" id="speed-1x">1×</button>
+            <button class="btn-speed text-stroke" type="button" data-speed="1" id="speed-1x">1×</button>
             <button class="btn-speed text-stroke" type="button" data-speed="2" id="speed-2x">2×</button>
-            <button class="btn-speed text-stroke" type="button" data-speed="4" id="speed-4x">4×</button>
+            <button class="btn-speed is-selected text-stroke" type="button" data-speed="4" id="speed-4x">4×</button>
             <button class="btn-speed text-stroke" type="button" data-speed="8" id="speed-8x">8×</button>
           </div>
 
@@ -467,7 +470,7 @@
             </span>
             <div class="rule-card-copy">
               <strong class="text-stroke">3. Win &amp; Elo</strong>
-              <p>Fill the board — highest score wins! Beat Computer (<em class="hl-gold">1000 Elo</em>) for a <em class="hl-emerald">+100 pt</em> win bonus; 3P tracks its own Elo vs each Computer.</p>
+              <p>Fill the board — highest score wins! Beat Easy (<em class="hl-gold">1000</em>), Medium (<em class="hl-gold">1500</em>), or Hard (<em class="hl-gold">2000 Elo</em>) for a <em class="hl-emerald">+100 pt</em> win bonus; 3P tracks its own Elo vs each Computer.</p>
             </div>
           </div>
         </div>
@@ -563,6 +566,6 @@
   <!-- Dedicated Particle & Flying Star Overlay -->
   <div id="fx-overlay" class="fx-overlay" aria-hidden="true"></div>
 
-  <script type="module" src="./js/main.js?v=20261227-9"></script>
+  <script type="module" src="./js/main.js?v=20261227-10"></script>
 </body>
 </html>

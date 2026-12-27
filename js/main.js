@@ -15,11 +15,13 @@ import {
   formatElo,
   formatEloDelta,
   getDeltaSignClass,
+  getOpponentElo,
   loadPlayer3PElo,
   loadPlayerElo,
   savePlayer3PElo,
   savePlayerElo,
 } from './elo.js';
+import { DEFAULT_PREFS, loadPrefs, savePrefs } from './prefs.js';
 import {
   ACHIEVEMENTS,
   getAchievementSummary,
@@ -163,8 +165,9 @@ const dom = {
 const ICON_PAUSE = '<rect x="2.5" y="2" width="3" height="10" rx="0.8" /><rect x="8.5" y="2" width="3" height="10" rx="0.8" />';
 const ICON_PLAY = '<polygon points="3,1.8 12,7 3,12.2" />';
 
+const initialPrefs = loadPrefs();
 let state = null;
-let speed = 1;
+let speed = initialPrefs.speed;
 let isPaused = false;
 let isAIThinking = false;
 let isReplayMode = false;
@@ -571,11 +574,18 @@ function triggerVictoryCelebration() {
 }
 
 function is3PMode() {
-  return state.mode === 'ai-3p';
+  return typeof state.mode === 'string' && state.mode.startsWith('ai-3p');
 }
 
 function isRanked1v1Mode() {
-  return state.mode === 'ai-trained' || state.mode === 'ai-fast' || state.mode === 'ai-random';
+  return (
+    state.mode === 'ai-easy' ||
+    state.mode === 'ai-medium' ||
+    state.mode === 'ai-hard' ||
+    state.mode === 'ai-trained' ||
+    state.mode === 'ai-fast' ||
+    state.mode === 'ai-random'
+  );
 }
 
 function isRankedMode() {
@@ -589,17 +599,19 @@ function isComputerPlayer(p) {
 }
 
 function getAIDifficulty() {
+  if (state.mode === 'ai-easy' || state.mode === 'ai-3p-easy') return 'easy';
+  if (state.mode === 'ai-medium' || state.mode === 'ai-3p-medium') return 'medium';
   if (state.mode === 'ai-random') return 'random';
   if (state.mode === 'ai-fast') return 'fast';
-  return 'trained';
+  return 'hard';
 }
 
 function getPlayerNames() {
-  if (state.mode === 'ai-3p') return { 1: 'You', 2: 'Computer 1', 3: 'Computer 2' };
+  if (is3PMode()) return { 1: 'You', 2: 'Computer 1', 3: 'Computer 2' };
   if (state.mode === 'local-2p') return { 1: 'Player 1', 2: 'Player 2' };
-  if (state.mode === 'ai-random') return { 1: 'You', 2: 'Random Computer' };
-  if (state.mode === 'ai-fast') return { 1: 'You', 2: 'Fast Computer' };
-  return { 1: 'You', 2: 'Computer' };
+  if (state.mode === 'ai-easy' || state.mode === 'ai-random') return { 1: 'You', 2: 'Easy Computer' };
+  if (state.mode === 'ai-medium' || state.mode === 'ai-fast') return { 1: 'You', 2: 'Medium Computer' };
+  return { 1: 'You', 2: 'Hard Computer' };
 }
 
 function getScoreEl(player) {
@@ -646,7 +658,7 @@ function startNewGame() {
   state = createGame({
     preset: dom.selectSize.value,
     mode,
-    numPlayers: mode === 'ai-3p' ? 3 : 2,
+    numPlayers: mode.startsWith('ai-3p') ? 3 : 2,
   });
 
   renderer.initBoard(state);
@@ -706,12 +718,13 @@ function recordMatchCompletionIfNeeded() {
     fightSeed: currentFightSeed,
   };
 
+  const oppElo = getOpponentElo(state.mode);
   if (isRanked1v1Mode() && lastEloChange === null) {
     lastEloChange = calculateEloChange({
       playerElo,
       pointsScored: state.scores[1],
       pointsLost: state.scores[2],
-      opponentElo: AI_ELO,
+      opponentElo: oppElo,
     });
     playerElo = lastEloChange.newElo;
     savePlayerElo(playerElo);
@@ -720,8 +733,8 @@ function recordMatchCompletionIfNeeded() {
       playerElo: playerElo3P,
       pointsScored: state.scores[1],
       opponents: [
-        { pointsLost: state.scores[2], opponentElo: AI_ELO },
-        { pointsLost: state.scores[3], opponentElo: AI_ELO },
+        { pointsLost: state.scores[2], opponentElo: oppElo },
+        { pointsLost: state.scores[3], opponentElo: oppElo },
       ],
     });
     playerElo3P = lastEloChange.newElo;
@@ -1045,14 +1058,22 @@ function syncUI({ bounceAreaKeys = null } = {}) {
 
   if (ranked1v1 || is3P) {
     const activeElo = is3P ? playerElo3P : playerElo;
+    const oppElo = getOpponentElo(state.mode);
+    const diff = getAIDifficulty();
+    const oppTag = is3P
+      ? (diff === 'easy' ? '2× Easy' : diff === 'medium' ? '2× Med' : '2× Hard')
+      : (diff === 'easy' || diff === 'random' ? 'Easy' : diff === 'medium' || diff === 'fast' ? 'Medium' : 'Hard');
     dom.eloRowP1.hidden = false;
     dom.eloRowP2.hidden = false;
     dom.eloRowP1.setAttribute('aria-label', is3P ? 'Your 3P Elo rating' : 'Your Elo rating');
-    dom.eloRowP2.setAttribute('aria-label', is3P ? 'Computers Elo rating (1000 each)' : 'Computer Elo rating');
+    dom.eloRowP2.setAttribute(
+      'aria-label',
+      is3P ? `Computers Elo rating (${oppElo} each)` : `${oppTag} Computer Elo rating (${oppElo})`
+    );
     if (dom.eloTagP1) dom.eloTagP1.textContent = is3P ? '3P YOU' : 'YOU';
-    if (dom.eloTagP2) dom.eloTagP2.textContent = is3P ? '2× COMP' : 'Computer';
+    if (dom.eloTagP2) dom.eloTagP2.textContent = oppTag;
     dom.eloP1.textContent = formatElo(activeElo);
-    dom.eloP2.textContent = formatElo(AI_ELO);
+    dom.eloP2.textContent = formatElo(oppElo);
 
     if (isFinished && lastEloChange) {
       const deltaText = formatEloDelta(lastEloChange.delta);
@@ -1085,6 +1106,10 @@ function syncUI({ bounceAreaKeys = null } = {}) {
     dom.verdictElo.removeAttribute('title');
   }
 
+  for (const btn of dom.speedButtons) {
+    btn.classList.toggle('is-selected', Number(btn.dataset.speed) === speed);
+  }
+
   dom.railPrep.hidden = !isPrep;
   dom.railFight.hidden = !isFighting;
   if (dom.fightDockStatus) dom.fightDockStatus.hidden = !isFighting;
@@ -1111,9 +1136,6 @@ function syncUI({ bounceAreaKeys = null } = {}) {
     dom.btnPlayPause.classList.toggle('btn-emerald', isPaused);
     dom.btnPlayPause.classList.toggle('btn-royal', !isPaused);
     dom.btnPlayPause.setAttribute('aria-label', isPaused ? 'Resume auto-fight' : 'Pause auto-fight');
-    for (const btn of dom.speedButtons) {
-      btn.classList.toggle('is-selected', Number(btn.dataset.speed) === speed);
-    }
   } else {
     dom.verdictSwatch.className = 'verdict-swatch';
     if (state.winner === 1) {
@@ -1165,19 +1187,34 @@ function handleSkipToEnd() {
   triggerVictoryCelebration();
 }
 
+function persistCurrentPrefs() {
+  savePrefs({
+    mode: dom.selectMode.value,
+    preset: dom.selectSize.value,
+    speed,
+  });
+}
+
 // Event bindings
 dom.btnNewGame.addEventListener('click', startNewGame);
 dom.btnPlayAgain.addEventListener('click', startNewGame);
 if (dom.btnReplay) dom.btnReplay.addEventListener('click', startReplay);
-dom.selectMode.addEventListener('change', startNewGame);
-dom.selectSize.addEventListener('change', startNewGame);
+dom.selectMode.addEventListener('change', () => {
+  persistCurrentPrefs();
+  startNewGame();
+});
+dom.selectSize.addEventListener('change', () => {
+  persistCurrentPrefs();
+  startNewGame();
+});
 
 dom.btnPlayPause.addEventListener('click', togglePause);
 dom.btnSkip.addEventListener('click', handleSkipToEnd);
 
 for (const btn of dom.speedButtons) {
   btn.addEventListener('click', () => {
-    speed = Number(btn.dataset.speed) || 1;
+    speed = Number(btn.dataset.speed) || DEFAULT_PREFS.speed;
+    persistCurrentPrefs();
     if (speed === 8) handleAchievementEvent('use_speed_8x');
     syncUI();
     if (state && state.phase === 'fighting' && !isPaused) {
@@ -1226,6 +1263,8 @@ window.addEventListener('keydown', (e) => {
 
 // Boot
 bindJuicyButtons(document);
+dom.selectMode.value = initialPrefs.mode;
+dom.selectSize.value = initialPrefs.preset;
 syncAchievementHeader();
 if (dom.rulesBadge && hasSeenRules()) {
   dom.rulesBadge.hidden = true;

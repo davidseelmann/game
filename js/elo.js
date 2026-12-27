@@ -6,6 +6,41 @@ export const WIN_BONUS_POINTS = 100;
 export const ELO_STORAGE_KEY = 'hexclash.elo.v1';
 export const ELO_3P_STORAGE_KEY = 'hexclash.elo.3p.v1';
 
+export const AI_ELO_BY_DIFFICULTY = Object.freeze({
+  easy: 1000,
+  medium: 1500,
+  hard: 2000,
+});
+
+/**
+ * Returns the calibrated Elo rating for an AI mode or difficulty identifier.
+ */
+export function getOpponentElo(modeOrDifficulty) {
+  switch (modeOrDifficulty) {
+    case 'easy':
+    case 'ai-easy':
+    case 'ai-3p-easy':
+    case 'random':
+    case 'ai-random':
+      return AI_ELO_BY_DIFFICULTY.easy;
+    case 'medium':
+    case 'ai-medium':
+    case 'ai-3p-medium':
+    case 'fast':
+    case 'ai-fast':
+      return AI_ELO_BY_DIFFICULTY.medium;
+    case 'hard':
+    case 'ai-hard':
+    case 'ai-3p-hard':
+    case 'trained':
+    case 'ai-trained':
+    case 'ai-3p':
+      return AI_ELO_BY_DIFFICULTY.hard;
+    default:
+      return AI_ELO;
+  }
+}
+
 /**
  * Standard chess expected score for playerElo vs opponentElo.
  */

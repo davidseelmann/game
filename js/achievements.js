@@ -12,6 +12,19 @@ function getUnlockCount(store) {
   return Object.keys(store.unlocked).length;
 }
 
+function is3PModeId(mode) {
+  return typeof mode === 'string' && (mode === 'ai-3p' || mode.startsWith('ai-3p-'));
+}
+
+function sumModes(map, pred) {
+  if (!map || typeof map !== 'object') return 0;
+  let total = 0;
+  for (const [k, v] of Object.entries(map)) {
+    if (pred(k)) total += v || 0;
+  }
+  return total;
+}
+
 /**
  * 116 creative, genuinely unlockable achievements spanning Common, Rare, and Epic tiers.
  */
@@ -36,11 +49,15 @@ export const ACHIEVEMENTS = Object.freeze([
   ach('couch_commander', 'Couch Commander', 'Finish a 2P Local showdown.', 'common', 'Modes', '🎮',
     (s) => (s.modesPlayed['local-2p'] || 0) >= 1),
   ach('three_is_a_crowd', 'Three’s a Crowd', 'Finish a 3-Player battle.', 'common', 'Modes', '🔺',
-    (s) => (s.modesPlayed['ai-3p'] || 0) >= 1),
+    (s) => sumModes(s.modesPlayed, is3PModeId) >= 1),
   ach('world_tour', 'Cartographer', 'Play on all 3 board sizes (37, 61, 91).', 'rare', 'Discovery', '🗺️',
     (s) => ['small', 'standard', 'large'].every((p) => (s.sizesPlayed[p] || 0) >= 1)),
-  ach('opponent_sampler', 'Arena Tour', 'Play Trained, Fast, Random, and 3P modes.', 'rare', 'Modes', '🎪',
-    (s) => ['ai-trained', 'ai-fast', 'ai-random', 'ai-3p'].every((m) => (s.modesPlayed[m] || 0) >= 1)),
+  ach('opponent_sampler', 'Arena Tour', 'Play Easy, Medium, Hard, and 3P modes.', 'rare', 'Modes', '🎪',
+    (s) =>
+      ((s.modesPlayed['ai-easy'] || 0) + (s.modesPlayed['ai-random'] || 0) >= 1) &&
+      ((s.modesPlayed['ai-medium'] || 0) + (s.modesPlayed['ai-fast'] || 0) >= 1) &&
+      ((s.modesPlayed['ai-hard'] || 0) + (s.modesPlayed['ai-trained'] || 0) >= 1) &&
+      sumModes(s.modesPlayed, is3PModeId) >= 1),
 
   // ── 2. Match & Win Milestones (12) ─────────────────────────────────────
   ach('matches_3', 'Warming Up', 'Complete 3 matches.', 'common', 'Milestones', '🔥',
@@ -173,16 +190,16 @@ export const ACHIEVEMENTS = Object.freeze([
     (s, c) => c?.type === 'match' && c.myTieWins >= 5),
 
   // ── 7. Opponents, Board Sizes & 3P Mastery (12) ────────────────────────
-  ach('beat_random', 'Warm-Up Lap', 'Defeat the Random Computer.', 'common', 'Opponents', '🤖',
-    (s) => (s.modeWins['ai-random'] || 0) >= 1),
-  ach('beat_fast', 'Quick Thinker', 'Defeat the Fast Computer.', 'common', 'Opponents', '🏎️',
-    (s) => (s.modeWins['ai-fast'] || 0) >= 1),
-  ach('beat_trained', 'Mind Over Silicon', 'Defeat the trained Computer.', 'rare', 'Opponents', '🧠',
-    (s) => (s.modeWins['ai-trained'] || 0) >= 1),
-  ach('beat_trained_5', 'Ghost in the Grid', 'Defeat the trained Computer 5 times.', 'rare', 'Opponents', '👻',
-    (s) => (s.modeWins['ai-trained'] || 0) >= 5),
-  ach('beat_trained_15', 'AI Whisperer', 'Defeat the trained Computer 15 times.', 'epic', 'Opponents', '🧬',
-    (s) => (s.modeWins['ai-trained'] || 0) >= 15),
+  ach('beat_random', 'Warm-Up Lap', 'Defeat the Easy Computer.', 'common', 'Opponents', '🤖',
+    (s) => (s.modeWins['ai-easy'] || 0) + (s.modeWins['ai-random'] || 0) >= 1),
+  ach('beat_fast', 'Quick Thinker', 'Defeat the Medium Computer.', 'common', 'Opponents', '🏎️',
+    (s) => (s.modeWins['ai-medium'] || 0) + (s.modeWins['ai-fast'] || 0) >= 1),
+  ach('beat_trained', 'Mind Over Silicon', 'Defeat the Hard Computer.', 'rare', 'Opponents', '🧠',
+    (s) => (s.modeWins['ai-hard'] || 0) + (s.modeWins['ai-trained'] || 0) >= 1),
+  ach('beat_trained_5', 'Ghost in the Grid', 'Defeat the Hard Computer 5 times.', 'rare', 'Opponents', '👻',
+    (s) => (s.modeWins['ai-hard'] || 0) + (s.modeWins['ai-trained'] || 0) >= 5),
+  ach('beat_trained_15', 'AI Whisperer', 'Defeat the Hard Computer 15 times.', 'epic', 'Opponents', '🧬',
+    (s) => (s.modeWins['ai-hard'] || 0) + (s.modeWins['ai-trained'] || 0) >= 15),
   ach('win_small', 'Pocket Champ', 'Win on the 37 Hex board.', 'common', 'Boards', '🔹',
     (s) => (s.sizeWins.small || 0) >= 1),
   ach('win_standard', 'Classic Champ', 'Win on the 61 Hex board.', 'common', 'Boards', '🔷',
@@ -190,13 +207,13 @@ export const ACHIEVEMENTS = Object.freeze([
   ach('win_large', 'Grand Arena Champ', 'Win on the 91 Hex board.', 'rare', 'Boards', '💠',
     (s) => (s.sizeWins.large || 0) >= 1),
   ach('win_3p', 'Triple Threat', 'Win a 3-Player match vs 2 Computers.', 'rare', '3P Mode', '🥉',
-    (s) => (s.modeWins['ai-3p'] || 0) >= 1),
+    (s) => sumModes(s.modeWins, is3PModeId) >= 1),
   ach('win_3p_5', 'Triangle Ruler', 'Win 5 3-Player matches.', 'epic', '3P Mode', '🔺',
-    (s) => (s.modeWins['ai-3p'] || 0) >= 5),
+    (s) => sumModes(s.modeWins, is3PModeId) >= 5),
   ach('win_3p_large', 'Royal Rumble', 'Win a 3-Player match on the 91 Hex board.', 'epic', '3P Mode', '👑',
-    (s, c) => c?.type === 'match' && c.mode === 'ai-3p' && c.preset === 'large' && c.isPlayerWin),
+    (s, c) => c?.type === 'match' && is3PModeId(c.mode) && c.preset === 'large' && c.isPlayerWin),
   ach('win_3p_dominant', 'Two Against One', 'Win 3P with more points than both Computers combined.', 'epic', '3P Mode', '🌟',
-    (s, c) => c?.type === 'match' && c.mode === 'ai-3p' && c.isPlayerWin && c.myScore > c.sumOppScores),
+    (s, c) => c?.type === 'match' && is3PModeId(c.mode) && c.isPlayerWin && c.myScore > c.sumOppScores),
 
   // ── 8. Elo Ladder & Surges (10) ────────────────────────────────────────
   ach('elo_first_gain', 'On the Board', 'Earn your first positive Elo rating gain.', 'common', 'Ranked', '📈',

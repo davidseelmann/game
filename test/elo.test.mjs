@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   AI_ELO,
+  AI_ELO_BY_DIFFICULTY,
   DEFAULT_ELO,
   ELO_3P_STORAGE_KEY,
   ELO_K,
@@ -14,6 +15,7 @@ import {
   formatElo,
   formatEloDelta,
   getDeltaSignClass,
+  getOpponentElo,
   loadPlayer3PElo,
   loadPlayerElo,
   savePlayer3PElo,
@@ -361,4 +363,58 @@ test('loadPlayer3PElo and savePlayer3PElo are independent from 1v1 Elo storage',
   };
   assert.equal(loadPlayer3PElo(throwingStorage), DEFAULT_ELO);
   assert.equal(savePlayer3PElo(1010, throwingStorage), false);
+});
+
+test('AI_ELO_BY_DIFFICULTY and getOpponentElo map Easy/Medium/Hard and legacy modes accurately', () => {
+  assert.deepEqual(AI_ELO_BY_DIFFICULTY, {
+    easy: 1000,
+    medium: 1500,
+    hard: 2000,
+  });
+
+  for (const m of ['easy', 'ai-easy', 'ai-3p-easy', 'random', 'ai-random']) {
+    assert.equal(getOpponentElo(m), 1000, m);
+  }
+  for (const m of ['medium', 'ai-medium', 'ai-3p-medium', 'fast', 'ai-fast']) {
+    assert.equal(getOpponentElo(m), 1500, m);
+  }
+  for (const m of ['hard', 'ai-hard', 'ai-3p-hard', 'trained', 'ai-trained', 'ai-3p']) {
+    assert.equal(getOpponentElo(m), 2000, m);
+  }
+  assert.equal(getOpponentElo('unknown'), AI_ELO);
+
+  // Beating Medium (1500) from 1000 gives a much larger gain than beating Easy (1000)
+  const winEasy = calculateEloChange({ playerElo: 1000, pointsScored: 60, pointsLost: 40, opponentElo: getOpponentElo('ai-easy') });
+  const winMed = calculateEloChange({ playerElo: 1000, pointsScored: 60, pointsLost: 40, opponentElo: getOpponentElo('ai-medium') });
+  const winHard = calculateEloChange({ playerElo: 1000, pointsScored: 60, pointsLost: 40, opponentElo: getOpponentElo('ai-hard') });
+  assert.ok(winMed.delta > winEasy.delta);
+  assert.ok(winHard.delta > winMed.delta);
+
+  // Losing closely (40-60) to Hard (2000) from 1000 is far better than losing to Easy (1000)
+  // because expected score vs +1000 Elo is ~0.3%; a 0-100 shutout loss still drops Elo slightly.
+  const lossEasy = calculateEloChange({ playerElo: 1000, pointsScored: 40, pointsLost: 60, opponentElo: getOpponentElo('ai-easy') });
+  const lossHard = calculateEloChange({ playerElo: 1000, pointsScored: 40, pointsLost: 60, opponentElo: getOpponentElo('ai-hard') });
+  const shutoutHard = calculateEloChange({ playerElo: 1000, pointsScored: 0, pointsLost: 100, opponentElo: getOpponentElo('ai-hard') });
+  assert.ok(lossHard.delta > lossEasy.delta);
+  assert.ok(shutoutHard.delta < 0);
+  assert.ok(shutoutHard.delta > -1);
+
+  // 3P Hard (both opponents 2000) vs 3P Easy (both opponents 1000)
+  const win3PEasy = calculateMultiPlayerEloChange({
+    playerElo: 1000,
+    pointsScored: 60,
+    opponents: [
+      { pointsLost: 40, opponentElo: getOpponentElo('ai-3p-easy') },
+      { pointsLost: 20, opponentElo: getOpponentElo('ai-3p-easy') },
+    ],
+  });
+  const win3PHard = calculateMultiPlayerEloChange({
+    playerElo: 1000,
+    pointsScored: 60,
+    opponents: [
+      { pointsLost: 40, opponentElo: getOpponentElo('ai-3p-hard') },
+      { pointsLost: 20, opponentElo: getOpponentElo('ai-3p-hard') },
+    ],
+  });
+  assert.ok(win3PHard.delta > win3PEasy.delta * 1.5);
 });
