@@ -50,12 +50,14 @@ test('expectedScore matches standard chess formula and symmetry', () => {
 });
 
 test('calculateEloChange matches K=20 with 100-point winner bonus at multiple ratings', () => {
-  assert.equal(DEFAULT_ELO, 1000);
-  assert.equal(AI_ELO, 1000);
+  assert.equal(DEFAULT_ELO, 2000);
+  assert.equal(AI_ELO, 2000);
+  assert.equal(ELO_STORAGE_KEY, 'hexclash.elo.v2');
+  assert.equal(ELO_3P_STORAGE_KEY, 'hexclash.elo.3p.v2');
   assert.equal(ELO_K, 20);
   assert.equal(WIN_BONUS_POINTS, 100);
 
-  for (const playerElo of [800, 1000, 1200]) {
+  for (const playerElo of [1800, 2000, 2200]) {
     const exp = expectedScore(playerElo, AI_ELO);
 
     const win100 = calculateEloChange({
@@ -93,65 +95,66 @@ test('calculateEloChange matches K=20 with 100-point winner bonus at multiple ra
 
 test('calculateEloChange handles narrow wins/losses, fractional, zero, high-score, and floor-at-zero games', () => {
   const narrowWin = calculateEloChange({
-    playerElo: 1000,
+    playerElo: 2000,
     pointsScored: 51,
     pointsLost: 50,
   });
   approxEqual(narrowWin.delta, 10.1);
-  approxEqual(narrowWin.newElo, 1010.1);
+  approxEqual(narrowWin.newElo, 2010.1);
 
   const narrowLoss = calculateEloChange({
-    playerElo: 1000,
+    playerElo: 2000,
     pointsScored: 50,
     pointsLost: 51,
   });
   approxEqual(narrowLoss.delta, -10.1);
-  approxEqual(narrowLoss.newElo, 989.9);
+  approxEqual(narrowLoss.newElo, 1989.9);
 
   const oneNil = calculateEloChange({
-    playerElo: 1000,
+    playerElo: 2000,
     pointsScored: 1,
     pointsLost: 0,
   });
   approxEqual(oneNil.delta, 10.1);
 
   const fracEqual = calculateEloChange({
-    playerElo: 1000,
+    playerElo: 2000,
     pointsScored: 35,
     pointsLost: 20,
   });
   approxEqual(fracEqual.delta, 11.5);
-  approxEqual(fracEqual.newElo, 1011.5);
+  approxEqual(fracEqual.newElo, 2011.5);
 
   const fracHigher = calculateEloChange({
-    playerElo: 1200,
+    playerElo: 2200,
     pointsScored: 60,
     pointsLost: 40,
   });
-  const exp1200 = expectedScore(1200, 1000);
-  assert.ok(fracHigher.delta > 0, `Expected positive delta for 60-40 win at 1200 vs 1000, got ${fracHigher.delta}`);
-  approxEqual(fracHigher.delta, 20 * (1.6 * (1 - exp1200) - 0.4 * exp1200));
+  const exp2200 = expectedScore(2200, 2000);
+  assert.ok(fracHigher.delta > 0, `Expected positive delta for 60-40 win at 2200 vs 2000, got ${fracHigher.delta}`);
+  approxEqual(fracHigher.delta, 20 * (1.6 * (1 - exp2200) - 0.4 * exp2200));
 
   const zeroGame = calculateEloChange({
-    playerElo: 1000,
+    playerElo: 2000,
     pointsScored: 0,
     pointsLost: 0,
   });
   assert.equal(zeroGame.delta, 0);
-  assert.equal(zeroGame.newElo, 1000);
+  assert.equal(zeroGame.newElo, 2000);
 
   const highScore = calculateEloChange({
-    playerElo: 1000,
+    playerElo: 2000,
     pointsScored: 150,
     pointsLost: 50,
   });
   approxEqual(highScore.delta, 20);
-  approxEqual(highScore.newElo, 1020);
+  approxEqual(highScore.newElo, 2020);
 
   const floorZero = calculateEloChange({
     playerElo: 2,
     pointsScored: 0,
     pointsLost: 5000,
+    opponentElo: 2,
   });
   assert.equal(floorZero.newElo, 0);
   assert.equal(floorZero.delta, -2);
@@ -184,13 +187,21 @@ test('loadPlayerElo and savePlayerElo persist floats and handle invalid or faili
   const storage = createMemoryStorage();
   assert.equal(loadPlayerElo(storage), DEFAULT_ELO);
 
-  assert.equal(savePlayerElo(1012.3456789, storage), true);
-  assert.equal(loadPlayerElo(storage), 1012.3456789);
+  assert.equal(savePlayerElo(2012.3456789, storage), true);
+  assert.equal(loadPlayerElo(storage), 2012.3456789);
 
   assert.equal(loadPlayerElo(createMemoryStorage({ [ELO_STORAGE_KEY]: 'not-json' })), DEFAULT_ELO);
   assert.equal(loadPlayerElo(createMemoryStorage({ [ELO_STORAGE_KEY]: '{"rating": -5}' })), DEFAULT_ELO);
-  assert.equal(loadPlayerElo(createMemoryStorage({ [ELO_STORAGE_KEY]: '{"rating": "1000"}' })), DEFAULT_ELO);
+  assert.equal(loadPlayerElo(createMemoryStorage({ [ELO_STORAGE_KEY]: '{"rating": "2000"}' })), DEFAULT_ELO);
   assert.equal(loadPlayerElo(createMemoryStorage({ [ELO_STORAGE_KEY]: '{"rating": null}' })), DEFAULT_ELO);
+
+  // Legacy v1 keys are ignored so everyone starts at 2000 now
+  const legacyStorage = createMemoryStorage({
+    'hexclash.elo.v1': '{"rating": 1026.5}',
+    'hexclash.elo.3p.v1': '{"rating": 951.8}',
+  });
+  assert.equal(loadPlayerElo(legacyStorage), 2000);
+  assert.equal(loadPlayer3PElo(legacyStorage), 2000);
 
   const throwingStorage = {
     getItem() {
@@ -201,18 +212,18 @@ test('loadPlayerElo and savePlayerElo persist floats and handle invalid or faili
     },
   };
   assert.equal(loadPlayerElo(throwingStorage), DEFAULT_ELO);
-  assert.equal(savePlayerElo(1020, throwingStorage), false);
+  assert.equal(savePlayerElo(2020, throwingStorage), false);
   assert.equal(savePlayerElo(-10, storage), false);
   assert.equal(savePlayerElo(Number.NaN, storage), false);
 });
 
 test('calculateMultiPlayerEloChange matches single-opponent calculateEloChange', () => {
   for (const [playerElo, pts, oppPts, oppElo] of [
-    [1000, 51, 50, 1000],
-    [1000, 50, 51, 1000],
-    [1000, 50, 50, 1000],
-    [1200, 60, 40, 1000],
-    [2, 0, 5000, 1000],
+    [2000, 51, 50, 2000],
+    [2000, 50, 51, 2000],
+    [2000, 50, 50, 2000],
+    [2200, 60, 40, 2000],
+    [2, 0, 5000, 2000],
   ]) {
     const single = calculateEloChange({
       playerElo,
@@ -235,22 +246,22 @@ test('calculateMultiPlayerEloChange matches single-opponent calculateEloChange',
 test('calculateMultiPlayerEloChange scores 3P pairwise placements, ties, commutativity, and floor', () => {
   // 1st place: beats both C1 and C2
   const first = calculateMultiPlayerEloChange({
-    playerElo: 1000,
+    playerElo: 2000,
     pointsScored: 60,
     opponents: [
       { pointsLost: 40, opponentElo: AI_ELO },
       { pointsLost: 20, opponentElo: AI_ELO },
     ],
   });
-  const m1First = calculateEloChange({ playerElo: 1000, pointsScored: 60, pointsLost: 40 });
-  const m2First = calculateEloChange({ playerElo: 1000, pointsScored: 60, pointsLost: 20 });
+  const m1First = calculateEloChange({ playerElo: 2000, pointsScored: 60, pointsLost: 40 });
+  const m2First = calculateEloChange({ playerElo: 2000, pointsScored: 60, pointsLost: 20 });
   approxEqual(first.delta, m1First.delta + m2First.delta);
-  approxEqual(first.newElo, 1000 + m1First.delta + m2First.delta);
+  approxEqual(first.newElo, 2000 + m1First.delta + m2First.delta);
   assert.equal(first.matchups.length, 2);
 
-  // 2nd place symmetric: 40 vs 30 & 50 at 1000 -> exact 0.0
+  // 2nd place symmetric: 40 vs 30 & 50 at 2000 -> exact 0.0
   const second = calculateMultiPlayerEloChange({
-    playerElo: 1000,
+    playerElo: 2000,
     pointsScored: 40,
     opponents: [
       { pointsLost: 30, opponentElo: AI_ELO },
@@ -258,48 +269,48 @@ test('calculateMultiPlayerEloChange scores 3P pairwise placements, ties, commuta
     ],
   });
   approxEqual(second.delta, 0);
-  approxEqual(second.newElo, 1000);
+  approxEqual(second.newElo, 2000);
 
   // 3rd place: loses to both C1 and C2
   const third = calculateMultiPlayerEloChange({
-    playerElo: 1000,
+    playerElo: 2000,
     pointsScored: 20,
     opponents: [
       { pointsLost: 40, opponentElo: AI_ELO },
       { pointsLost: 60, opponentElo: AI_ELO },
     ],
   });
-  const m1Third = calculateEloChange({ playerElo: 1000, pointsScored: 20, pointsLost: 40 });
-  const m2Third = calculateEloChange({ playerElo: 1000, pointsScored: 20, pointsLost: 60 });
+  const m1Third = calculateEloChange({ playerElo: 2000, pointsScored: 20, pointsLost: 40 });
+  const m2Third = calculateEloChange({ playerElo: 2000, pointsScored: 20, pointsLost: 60 });
   approxEqual(third.delta, m1Third.delta + m2Third.delta);
   assert.ok(third.delta < 0);
 
   // Tie vs one opponent + win vs another
   const tieAndWin = calculateMultiPlayerEloChange({
-    playerElo: 1000,
+    playerElo: 2000,
     pointsScored: 40,
     opponents: [
       { pointsLost: 40, opponentElo: AI_ELO },
       { pointsLost: 20, opponentElo: AI_ELO },
     ],
   });
-  approxEqual(tieAndWin.delta, 0 + calculateEloChange({ playerElo: 1000, pointsScored: 40, pointsLost: 20 }).delta);
+  approxEqual(tieAndWin.delta, 0 + calculateEloChange({ playerElo: 2000, pointsScored: 40, pointsLost: 20 }).delta);
 
-  // Order independence (commutativity) at non-1000 rating
+  // Order independence (commutativity) at non-2000 rating
   const orderA = calculateMultiPlayerEloChange({
-    playerElo: 1200,
+    playerElo: 2200,
     pointsScored: 45,
     opponents: [
-      { pointsLost: 30, opponentElo: 1000 },
-      { pointsLost: 55, opponentElo: 1100 },
+      { pointsLost: 30, opponentElo: 1800 },
+      { pointsLost: 55, opponentElo: 1900 },
     ],
   });
   const orderB = calculateMultiPlayerEloChange({
-    playerElo: 1200,
+    playerElo: 2200,
     pointsScored: 45,
     opponents: [
-      { pointsLost: 55, opponentElo: 1100 },
-      { pointsLost: 30, opponentElo: 1000 },
+      { pointsLost: 55, opponentElo: 1900 },
+      { pointsLost: 30, opponentElo: 1800 },
     ],
   });
   approxEqual(orderA.delta, orderB.delta);
@@ -348,11 +359,11 @@ test('loadPlayer3PElo and savePlayer3PElo are independent from 1v1 Elo storage',
   assert.equal(loadPlayerElo(storage), DEFAULT_ELO);
   assert.equal(loadPlayer3PElo(storage), DEFAULT_ELO);
 
-  assert.equal(savePlayerElo(1045.25, storage), true);
-  assert.equal(savePlayer3PElo(972.75, storage), true);
+  assert.equal(savePlayerElo(2045.25, storage), true);
+  assert.equal(savePlayer3PElo(1972.75, storage), true);
 
-  assert.equal(loadPlayerElo(storage), 1045.25);
-  assert.equal(loadPlayer3PElo(storage), 972.75);
+  assert.equal(loadPlayerElo(storage), 2045.25);
+  assert.equal(loadPlayer3PElo(storage), 1972.75);
 
   assert.equal(loadPlayer3PElo(createMemoryStorage({ [ELO_3P_STORAGE_KEY]: 'bad' })), DEFAULT_ELO);
   assert.equal(loadPlayer3PElo(createMemoryStorage({ [ELO_3P_STORAGE_KEY]: '{"rating":-1}' })), DEFAULT_ELO);
@@ -362,46 +373,43 @@ test('loadPlayer3PElo and savePlayer3PElo are independent from 1v1 Elo storage',
     setItem() { throw new Error('quota'); },
   };
   assert.equal(loadPlayer3PElo(throwingStorage), DEFAULT_ELO);
-  assert.equal(savePlayer3PElo(1010, throwingStorage), false);
+  assert.equal(savePlayer3PElo(2010, throwingStorage), false);
 });
 
 test('AI_ELO_BY_DIFFICULTY and getOpponentElo map Easy/Medium/Hard and legacy modes accurately', () => {
   assert.deepEqual(AI_ELO_BY_DIFFICULTY, {
-    easy: 1000,
-    medium: 1500,
+    easy: 1800,
+    medium: 1900,
     hard: 2000,
   });
 
   for (const m of ['easy', 'ai-easy', 'ai-3p-easy', 'random', 'ai-random']) {
-    assert.equal(getOpponentElo(m), 1000, m);
+    assert.equal(getOpponentElo(m), 1800, m);
   }
   for (const m of ['medium', 'ai-medium', 'ai-3p-medium', 'fast', 'ai-fast']) {
-    assert.equal(getOpponentElo(m), 1500, m);
+    assert.equal(getOpponentElo(m), 1900, m);
   }
   for (const m of ['hard', 'ai-hard', 'ai-3p-hard', 'trained', 'ai-trained', 'ai-3p']) {
     assert.equal(getOpponentElo(m), 2000, m);
   }
   assert.equal(getOpponentElo('unknown'), AI_ELO);
 
-  // Beating Medium (1500) from 1000 gives a much larger gain than beating Easy (1000)
-  const winEasy = calculateEloChange({ playerElo: 1000, pointsScored: 60, pointsLost: 40, opponentElo: getOpponentElo('ai-easy') });
-  const winMed = calculateEloChange({ playerElo: 1000, pointsScored: 60, pointsLost: 40, opponentElo: getOpponentElo('ai-medium') });
-  const winHard = calculateEloChange({ playerElo: 1000, pointsScored: 60, pointsLost: 40, opponentElo: getOpponentElo('ai-hard') });
+  // From 2000: beating Hard (2000) > beating Medium (1900) > beating Easy (1800)
+  const winEasy = calculateEloChange({ playerElo: 2000, pointsScored: 60, pointsLost: 40, opponentElo: getOpponentElo('ai-easy') });
+  const winMed = calculateEloChange({ playerElo: 2000, pointsScored: 60, pointsLost: 40, opponentElo: getOpponentElo('ai-medium') });
+  const winHard = calculateEloChange({ playerElo: 2000, pointsScored: 60, pointsLost: 40, opponentElo: getOpponentElo('ai-hard') });
   assert.ok(winMed.delta > winEasy.delta);
   assert.ok(winHard.delta > winMed.delta);
 
-  // Losing closely (40-60) to Hard (2000) from 1000 is far better than losing to Easy (1000)
-  // because expected score vs +1000 Elo is ~0.3%; a 0-100 shutout loss still drops Elo slightly.
-  const lossEasy = calculateEloChange({ playerElo: 1000, pointsScored: 40, pointsLost: 60, opponentElo: getOpponentElo('ai-easy') });
-  const lossHard = calculateEloChange({ playerElo: 1000, pointsScored: 40, pointsLost: 60, opponentElo: getOpponentElo('ai-hard') });
-  const shutoutHard = calculateEloChange({ playerElo: 1000, pointsScored: 0, pointsLost: 100, opponentElo: getOpponentElo('ai-hard') });
+  // From 2000: losing to Easy (1800) hurts more than losing to Hard (2000)
+  const lossEasy = calculateEloChange({ playerElo: 2000, pointsScored: 40, pointsLost: 60, opponentElo: getOpponentElo('ai-easy') });
+  const lossHard = calculateEloChange({ playerElo: 2000, pointsScored: 40, pointsLost: 60, opponentElo: getOpponentElo('ai-hard') });
   assert.ok(lossHard.delta > lossEasy.delta);
-  assert.ok(shutoutHard.delta < 0);
-  assert.ok(shutoutHard.delta > -1);
+  assert.ok(lossHard.delta < 0);
 
-  // 3P Hard (both opponents 2000) vs 3P Easy (both opponents 1000)
+  // 3P Hard (both opponents 2000) > 3P Easy (both opponents 1800)
   const win3PEasy = calculateMultiPlayerEloChange({
-    playerElo: 1000,
+    playerElo: 2000,
     pointsScored: 60,
     opponents: [
       { pointsLost: 40, opponentElo: getOpponentElo('ai-3p-easy') },
@@ -409,12 +417,12 @@ test('AI_ELO_BY_DIFFICULTY and getOpponentElo map Easy/Medium/Hard and legacy mo
     ],
   });
   const win3PHard = calculateMultiPlayerEloChange({
-    playerElo: 1000,
+    playerElo: 2000,
     pointsScored: 60,
     opponents: [
       { pointsLost: 40, opponentElo: getOpponentElo('ai-3p-hard') },
       { pointsLost: 20, opponentElo: getOpponentElo('ai-3p-hard') },
     ],
   });
-  assert.ok(win3PHard.delta > win3PEasy.delta * 1.5);
+  assert.ok(win3PHard.delta > win3PEasy.delta);
 });

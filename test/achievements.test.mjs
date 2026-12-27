@@ -110,7 +110,7 @@ test('match_complete unlocks combat, empire, Elo, 3P, and cascading collector ac
     merges: 5,
     myTieWins: 6,
     eloDelta: 0,
-    newElo: 1000,
+    newElo: 2000,
   });
 
   const ids = new Set(unlocked.map((a) => a.id));

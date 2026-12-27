@@ -1,14 +1,14 @@
-export const DEFAULT_ELO = 1000;
-export const AI_ELO = 1000;
+export const DEFAULT_ELO = 2000;
+export const AI_ELO = 2000;
 export const ELO_K = 20;
 export const POINTS_PER_CHESS_GAME = 100;
 export const WIN_BONUS_POINTS = 100;
-export const ELO_STORAGE_KEY = 'hexclash.elo.v1';
-export const ELO_3P_STORAGE_KEY = 'hexclash.elo.3p.v1';
+export const ELO_STORAGE_KEY = 'hexclash.elo.v2';
+export const ELO_3P_STORAGE_KEY = 'hexclash.elo.3p.v2';
 
 export const AI_ELO_BY_DIFFICULTY = Object.freeze({
-  easy: 1000,
-  medium: 1500,
+  easy: 1800,
+  medium: 1900,
   hard: 2000,
 });
 

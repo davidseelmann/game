@@ -69,17 +69,18 @@ test('easy, medium, and hard return valid moves across 2P and 3P on all board si
   }
 });
 
-test('calibrated Hard (2000), Medium (1500), and Easy (1000) maintain consistent Elo gaps on standard (61)', () => {
-  const hm = runPair('hard', 'medium', 'standard', 120, 701);
-  const me = runPair('medium', 'easy', 'standard', 120, 702);
-  const he = runPair('hard', 'easy', 'standard', 120, 703);
+test('calibrated Hard (2000), Medium (1900), and Easy (1800) maintain consistent Elo gaps on standard (61)', () => {
+  const hm = runPair('hard', 'medium', 'standard', 180, 701);
+  const me = runPair('medium', 'easy', 'standard', 180, 702);
+  const he = runPair('hard', 'easy', 'standard', 180, 703);
 
-  console.log(`Hard vs Medium (120g): ${hm.wA}W-${hm.wB}L-${hm.d}D | win=${hm.winPct.toFixed(1)}% | eloDiff=${hm.eloDiff.toFixed(0)}`);
-  console.log(`Medium vs Easy (120g): ${me.wA}W-${me.wB}L-${me.d}D | win=${me.winPct.toFixed(1)}% | eloDiff=${me.eloDiff.toFixed(0)}`);
-  console.log(`Hard vs Easy   (120g): ${he.wA}W-${he.wB}L-${he.d}D | win=${he.winPct.toFixed(1)}% | eloDiff=${he.eloDiff.toFixed(0)}`);
+  console.log(`Hard vs Medium (180g): ${hm.wA}W-${hm.wB}L-${hm.d}D | win=${hm.winPct.toFixed(1)}% | eloDiff=${hm.eloDiff.toFixed(0)}`);
+  console.log(`Medium vs Easy (180g): ${me.wA}W-${me.wB}L-${me.d}D | win=${me.winPct.toFixed(1)}% | eloDiff=${me.eloDiff.toFixed(0)}`);
+  console.log(`Hard vs Easy   (180g): ${he.wA}W-${he.wB}L-${he.d}D | win=${he.winPct.toFixed(1)}% | eloDiff=${he.eloDiff.toFixed(0)}`);
 
-  assert.ok(hm.eloDiff >= 350 && hm.eloDiff <= 650, `Expected Hard vs Medium Elo diff in [350, 650], got ${hm.eloDiff.toFixed(0)}`);
-  assert.ok(me.eloDiff >= 350 && me.eloDiff <= 650, `Expected Medium vs Easy Elo diff in [350, 650], got ${me.eloDiff.toFixed(0)}`);
-  assert.ok(he.eloDiff > 750, `Expected Hard vs Easy Elo diff > 750, got ${he.eloDiff.toFixed(0)}`);
-  assert.ok(he.winPct > 97, `Expected Hard vs Easy win rate > 97%, got ${he.winPct.toFixed(1)}%`);
+  assert.ok(hm.eloDiff >= 40 && hm.eloDiff <= 175, `Expected Hard vs Medium Elo diff in [40, 175], got ${hm.eloDiff.toFixed(0)}`);
+  assert.ok(me.eloDiff >= 40 && me.eloDiff <= 175, `Expected Medium vs Easy Elo diff in [40, 175], got ${me.eloDiff.toFixed(0)}`);
+  assert.ok(he.eloDiff >= 120 && he.eloDiff <= 290, `Expected Hard vs Easy Elo diff in [120, 290], got ${he.eloDiff.toFixed(0)}`);
+  assert.ok(he.eloDiff > hm.eloDiff, `Expected Hard vs Easy (${he.eloDiff.toFixed(0)}) > Hard vs Medium (${hm.eloDiff.toFixed(0)})`);
+  assert.ok(he.eloDiff > me.eloDiff, `Expected Hard vs Easy (${he.eloDiff.toFixed(0)}) > Medium vs Easy (${me.eloDiff.toFixed(0)})`);
 });

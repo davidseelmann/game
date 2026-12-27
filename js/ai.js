@@ -35,14 +35,14 @@ const sharedFeatBuf = new Float64Array(NUM_BOARD_FEATURES);
 
 /**
  * Per-board-radius calibration constants tuned for consistent Elo separation:
- *   Hard (2000) vs Medium (1500) ≈ +400–510 Elo
- *   Medium (1500) vs Easy (1000) ≈ +420–500 Elo
- *   Hard (2000) vs Easy (1000)   ≈ +820–940 Elo (~100% wins)
+ *   Hard (2000) vs Medium (1900) ≈ +100 Elo (~65% wins)
+ *   Medium (1900) vs Easy (1800) ≈ +100 Elo (~64% wins)
+ *   Hard (2000) vs Easy (1800)   ≈ +200 Elo (~77% wins)
  */
 export const AI_CALIBRATION = Object.freeze({
-  3: Object.freeze({ qLo: 0.78, qHi: 0.87, easy: Object.freeze({ ownAdjW: 2.5, cornerW: 1.5, mlpW: 1.0, jitter: 0.15 }) }),
-  4: Object.freeze({ qLo: 0.83, qHi: 0.90, easy: Object.freeze({ ownAdjW: 2.2, cornerW: 1.4, mlpW: 1.0, jitter: 0.15 }) }),
-  5: Object.freeze({ qLo: 0.89, qHi: 0.94, easy: Object.freeze({ ownAdjW: 2.5, cornerW: 1.5, mlpW: 1.0, jitter: 0.15 }) }),
+  3: Object.freeze({ medTemp: 0.08, easyQLo: 0.50, easyQHi: 0.70 }),
+  4: Object.freeze({ medTemp: 0.10, easyQLo: 0.48, easyQHi: 0.68 }),
+  5: Object.freeze({ medTemp: 0.08, easyQLo: 0.48, easyQHi: 0.68 }),
 });
 
 function getCalibration(radius) {
@@ -50,40 +50,27 @@ function getCalibration(radius) {
 }
 
 function selectMediumMove(board, ply1, cfg, rng) {
-  const lo = Math.min(ply1.length - 1, Math.floor(ply1.length * cfg.qLo));
-  const hi = Math.min(ply1.length - 1, Math.floor(ply1.length * cfg.qHi));
-  const idx = lo + Math.floor(rng() * (Math.max(0, hi - lo) + 1));
-  return board.idxToKey[ply1[idx].idx];
+  const maxV = ply1[0].v;
+  let sum = 0;
+  const weights = new Float64Array(ply1.length);
+  for (let i = 0; i < ply1.length; i++) {
+    const w = Math.exp((ply1[i].v - maxV) / cfg.medTemp);
+    weights[i] = w;
+    sum += w;
+  }
+  let r = rng() * sum;
+  for (let i = 0; i < ply1.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return board.idxToKey[ply1[i].idx];
+  }
+  return board.idxToKey[ply1[ply1.length - 1].idx];
 }
 
-function selectEasyMove(board, owner, me, ply1, easyCfg, rng) {
-  let ownCount = 0;
-  for (let i = 0; i < board.n; i++) {
-    if (owner[i] === me) ownCount++;
-  }
-  let bestIdx = ply1[ply1.length - 1].idx;
-  let bestBad = -Infinity;
-  const invRadius = board.radius > 0 ? 1 / board.radius : 1;
-
-  for (let i = 0; i < ply1.length; i++) {
-    const m = ply1[i];
-    const ns = board.adj[m.idx];
-    let ownAdj = 0;
-    let oppAdj = 0;
-    for (let j = 0; j < ns.length; j++) {
-      const nbOwner = owner[ns[j]];
-      if (nbOwner === me) ownAdj++;
-      else if (nbOwner !== 0) oppAdj++;
-    }
-    const corner = (6 - board.deg[m.idx]) * 0.5 + board.distFromCenter[m.idx] * invRadius * 0.5;
-    const clumpBonus = ownCount > 0 ? (ownAdj > 0 ? easyCfg.ownAdjW * (1 + 0.5 * ownAdj) : -easyCfg.ownAdjW) : 0;
-    const badness = easyCfg.mlpW * (1 - m.v) + easyCfg.cornerW * corner + clumpBonus - 0.25 * oppAdj + (rng() - 0.5) * easyCfg.jitter;
-    if (badness > bestBad) {
-      bestBad = badness;
-      bestIdx = m.idx;
-    }
-  }
-  return board.idxToKey[bestIdx];
+function selectEasyMove(board, ply1, cfg, rng) {
+  const lo = Math.min(ply1.length - 1, Math.floor(ply1.length * cfg.easyQLo));
+  const hi = Math.min(ply1.length - 1, Math.floor(ply1.length * cfg.easyQHi));
+  const idx = lo + Math.floor(rng() * (Math.max(0, hi - lo) + 1));
+  return board.idxToKey[ply1[idx].idx];
 }
 
 /**
@@ -129,7 +116,7 @@ function chooseMultiPlayerAIMove(state, difficulty, rng, options = {}) {
 
   const cal = getCalibration(board.radius);
   if (difficulty === 'easy') {
-    return selectEasyMove(board, projOwner, 1, ply1, cal.easy, rng);
+    return selectEasyMove(board, ply1, cal, rng);
   }
   if (difficulty === 'medium') {
     return selectMediumMove(board, ply1, cal, rng);
@@ -285,8 +272,8 @@ function selectViaExactRollouts(board, candidateBoards, timeBudgetMs, fixedPerCa
  * Chooses a placement hex for the AI during the prep phase.
  *
  * difficulty:
- *   - 'easy': calibrated ~1000 Elo beginner policy (anti-MLP + clumping/edge bias)
- *   - 'medium': calibrated ~1500 Elo quantile-sampled 1-ply MLP policy
+ *   - 'easy': calibrated ~1800 Elo middle-band quantile-sampled 1-ply MLP policy
+ *   - 'medium': calibrated ~1900 Elo Boltzmann softmax 1-ply MLP policy
  *   - 'hard' (or 'trained'/'tactical' alias): calibrated ~2000 Elo 2-ply/3-ply Minimax
  *     using trained MLP + exact fastAutoFight UCB1 confirmation rollouts at the end of Prep
  *   - 'random': legacy uniform random empty hex
@@ -333,7 +320,7 @@ export function chooseAIMove(state, difficulty = 'hard', rng = Math.random, opti
 
   const cal = getCalibration(board.radius);
   if (difficulty === 'easy') {
-    return selectEasyMove(board, owner, me, ply1, cal.easy, rng);
+    return selectEasyMove(board, ply1, cal, rng);
   }
   if (difficulty === 'medium') {
     return selectMediumMove(board, ply1, cal, rng);
