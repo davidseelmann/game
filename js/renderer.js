@@ -39,17 +39,6 @@ function diamondPoints(cx, cy, r) {
   return `${cx.toFixed(2)},${(cy - r).toFixed(2)} ${(cx + r).toFixed(2)},${cy.toFixed(2)} ${cx.toFixed(2)},${(cy + r).toFixed(2)} ${(cx - r).toFixed(2)},${cy.toFixed(2)}`;
 }
 
-function starburstPoints(cx, cy, outerR, innerR, spikes = 8) {
-  const pts = [];
-  const step = Math.PI / spikes;
-  for (let i = 0; i < spikes * 2; i++) {
-    const r = i % 2 === 0 ? outerR : innerR;
-    const angle = i * step - Math.PI / 2;
-    pts.push(`${(cx + r * Math.cos(angle)).toFixed(2)},${(cy + r * Math.sin(angle)).toFixed(2)}`);
-  }
-  return pts.join(' ');
-}
-
 export class BoardRenderer {
   constructor(svg, { onHexClick } = {}) {
     this.svg = svg;
@@ -620,11 +609,31 @@ export class BoardRenderer {
   }
 
   playEventFX(event, { fastMode = false } = {}) {
-    if (!event || fastMode || event.type !== 'clash') return;
+    if (!event) return;
 
-    while (this.layers.fx.childElementCount > 10) {
+    while (this.layers.fx.childElementCount > 18) {
       this.layers.fx.removeChild(this.layers.fx.firstChild);
     }
+
+    if (event.type === 'self') {
+      const pos = this.positions.get(event.toKey) || this.positions.get(event.fromKey);
+      if (!pos) return;
+
+      const wrap = el('g', { transform: `translate(${pos.x.toFixed(2)}, ${pos.y.toFixed(2)})` });
+      wrap.appendChild(
+        el('circle', {
+          class: `fx-dud-circle${fastMode ? ' is-fast' : ''}`,
+          cx: '0',
+          cy: '0',
+          r: (this.drawSize * 0.165).toFixed(2),
+        })
+      );
+      this.layers.fx.appendChild(wrap);
+      setTimeout(() => wrap.remove(), fastMode ? 210 : 300);
+      return;
+    }
+
+    if (event.type !== 'clash') return;
 
     const pA = this.positions.get(event.fromKey);
     const pB = this.positions.get(event.toKey);
@@ -632,53 +641,50 @@ export class BoardRenderer {
 
     const midX = (pA.x + pB.x) / 2;
     const midY = (pA.y + pB.y) / 2;
-    const dx = pB.x - pA.x;
-    const dy = pB.y - pA.y;
-    const len = Math.hypot(dx, dy) || 1;
-    const tx = -dy / len;
-    const ty = dx / len;
-    const halfEdge = this.drawSize * 0.48;
+    const scale = (this.drawSize / 34).toFixed(3);
+    const attackerWon = event.pointWinner === event.player;
+    const stateClass = attackerWon ? `is-win is-p${event.player}` : 'is-loss';
 
-    const group = el('g');
+    const wrap = el('g', {
+      transform: `translate(${midX.toFixed(2)}, ${midY.toFixed(2)}) scale(${scale})`,
+    });
+    const swords = el('g', {
+      class: `fx-clash-swords ${stateClass}${fastMode ? ' is-fast' : ''}`,
+    });
 
-    group.appendChild(
-      el('line', {
-        class: `fx-edge-spark is-p${event.pointWinner}`,
-        x1: (midX - tx * halfEdge).toFixed(2),
-        y1: (midY - ty * halfEdge).toFixed(2),
-        x2: (midX + tx * halfEdge).toFixed(2),
-        y2: (midY + ty * halfEdge).toFixed(2),
-      })
-    );
+    const makeSword = (sideClass) => {
+      const g = el('g', { class: `fx-sword ${sideClass}` });
+      g.append(
+        el('path', {
+          class: 'fx-sword-blade',
+          d: 'M 0,-7.4 L 1.6,-5.0 L 1.15,2.2 L -1.15,2.2 L -1.6,-5.0 Z',
+        }),
+        el('path', {
+          class: 'fx-sword-hilt',
+          d: 'M -3.2,2.1 L 3.2,2.1 L 3.2,3.5 L -3.2,3.5 Z',
+        }),
+        el('path', {
+          class: 'fx-sword-hilt',
+          d: 'M -0.9,3.5 L 0.9,3.5 L 0.9,6.0 L -0.9,6.0 Z',
+        })
+      );
+      return g;
+    };
 
-    const burstWrap = el('g', { transform: `translate(${midX.toFixed(2)}, ${midY.toFixed(2)})` });
-    const burstInner = el('g', { class: 'fx-starburst' });
-    burstInner.appendChild(
-      el('polygon', {
-        points: starburstPoints(0, 0, this.drawSize * 0.52, this.drawSize * 0.22, 8),
-        fill:
-          event.pointWinner === 1
-            ? '#FFF066'
-            : event.pointWinner === 2
-              ? '#7BF0FF'
-              : '#A8FF8C',
-        stroke: '#14161F',
-        'stroke-width': '2',
-        'stroke-linejoin': 'round',
-      })
-    );
-    burstWrap.appendChild(burstInner);
-    group.appendChild(burstWrap);
+    swords.append(makeSword('fx-sword-l'), makeSword('fx-sword-r'));
+    if (attackerWon) {
+      swords.appendChild(
+        el('circle', {
+          class: 'fx-sword-glint',
+          cx: '0',
+          cy: '-0.4',
+          r: '1.7',
+        })
+      );
+    }
 
-    const labelWrap = el('g', { transform: `translate(${midX.toFixed(2)}, ${(midY - 8).toFixed(2)})` });
-    const labelText = Object.assign(
-      el('text', { class: 'fx-plus-one', x: '0', y: '0' }),
-      { textContent: '+1' }
-    );
-    labelWrap.appendChild(labelText);
-    group.appendChild(labelWrap);
-
-    this.layers.fx.appendChild(group);
-    setTimeout(() => group.remove(), 660);
+    wrap.appendChild(swords);
+    this.layers.fx.appendChild(wrap);
+    setTimeout(() => wrap.remove(), fastMode ? 260 : 390);
   }
 }

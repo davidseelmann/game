@@ -21,11 +21,12 @@ function createMemoryStorage(initial = {}) {
   };
 }
 
-test('DEFAULT_PREFS sets Easy opponent, standard board, and 4x speed', () => {
+test('DEFAULT_PREFS sets Easy opponent, standard board, 4x speed, and animations on', () => {
   assert.deepEqual(DEFAULT_PREFS, {
     mode: 'ai-easy',
     preset: 'standard',
     speed: 4,
+    animations: true,
   });
 });
 
@@ -52,23 +53,23 @@ test('loadPrefs and savePrefs persist choices and fall back safely on invalid/th
   const storage = createMemoryStorage();
   assert.deepEqual(loadPrefs(storage), DEFAULT_PREFS);
 
-  assert.equal(savePrefs({ mode: 'ai-hard', preset: 'large', speed: 8 }, storage), true);
-  assert.deepEqual(loadPrefs(storage), { mode: 'ai-hard', preset: 'large', speed: 8 });
+  assert.equal(savePrefs({ mode: 'ai-hard', preset: 'large', speed: 8, animations: false }, storage), true);
+  assert.deepEqual(loadPrefs(storage), { mode: 'ai-hard', preset: 'large', speed: 8, animations: false });
 
   // Partial / invalid fallback per field
-  storage.setItem(PREFS_STORAGE_KEY, JSON.stringify({ mode: 'ai-3p-medium', preset: 'huge', speed: 99 }));
-  assert.deepEqual(loadPrefs(storage), { mode: 'ai-3p-medium', preset: 'standard', speed: 4 });
+  storage.setItem(PREFS_STORAGE_KEY, JSON.stringify({ mode: 'ai-3p-medium', preset: 'huge', speed: 99, animations: 'yes' }));
+  assert.deepEqual(loadPrefs(storage), { mode: 'ai-3p-medium', preset: 'standard', speed: 4, animations: true });
 
   // Legacy migration
   storage.setItem(PREFS_STORAGE_KEY, JSON.stringify({ mode: 'ai-trained', preset: 'small', speed: 2 }));
-  assert.deepEqual(loadPrefs(storage), { mode: 'ai-hard', preset: 'small', speed: 2 });
+  assert.deepEqual(loadPrefs(storage), { mode: 'ai-hard', preset: 'small', speed: 2, animations: true });
 
   // Corrupt JSON
   storage.setItem(PREFS_STORAGE_KEY, '{not-json');
   assert.deepEqual(loadPrefs(storage), DEFAULT_PREFS);
 
   // Invalid savePrefs fields are normalized
-  assert.equal(savePrefs({ mode: 'bogus', preset: 'nope', speed: 3 }, storage), true);
+  assert.equal(savePrefs({ mode: 'bogus', preset: 'nope', speed: 3, animations: 0 }, storage), true);
   assert.deepEqual(loadPrefs(storage), DEFAULT_PREFS);
 
   // Throwing storage
@@ -77,5 +78,5 @@ test('loadPrefs and savePrefs persist choices and fall back safely on invalid/th
     setItem() { throw new Error('quota'); },
   };
   assert.deepEqual(loadPrefs(throwing), DEFAULT_PREFS);
-  assert.equal(savePrefs({ mode: 'ai-medium', preset: 'small', speed: 2 }, throwing), false);
+  assert.equal(savePrefs({ mode: 'ai-medium', preset: 'small', speed: 2, animations: false }, throwing), false);
 });

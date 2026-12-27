@@ -4,6 +4,7 @@ export const DEFAULT_PREFS = Object.freeze({
   mode: 'ai-easy',
   preset: 'standard',
   speed: 4,
+  animations: true,
 });
 
 export const VALID_MODES = Object.freeze([
@@ -40,7 +41,7 @@ export function normalizeMode(mode) {
 }
 
 /**
- * Loads persisted player preferences (opponent mode, board size, playback speed).
+ * Loads persisted player preferences (opponent mode, board size, playback speed, selection animations).
  * Falls back per-field to DEFAULT_PREFS on missing, invalid, or throwing storage.
  */
 export function loadPrefs(storage = globalThis.localStorage) {
@@ -59,8 +60,9 @@ export function loadPrefs(storage = globalThis.localStorage) {
     const preset = VALID_PRESETS.includes(parsed.preset) ? parsed.preset : DEFAULT_PREFS.preset;
     const speedNum = Number(parsed.speed);
     const speed = VALID_SPEEDS.includes(speedNum) ? speedNum : DEFAULT_PREFS.speed;
+    const animations = typeof parsed.animations === 'boolean' ? parsed.animations : DEFAULT_PREFS.animations;
 
-    return { mode, preset, speed };
+    return { mode, preset, speed, animations };
   } catch {
     return { ...DEFAULT_PREFS };
   }
@@ -79,8 +81,9 @@ export function savePrefs(prefs, storage = globalThis.localStorage) {
     const preset = VALID_PRESETS.includes(input.preset) ? input.preset : DEFAULT_PREFS.preset;
     const speedNum = Number(input.speed);
     const speed = VALID_SPEEDS.includes(speedNum) ? speedNum : DEFAULT_PREFS.speed;
+    const animations = typeof input.animations === 'boolean' ? input.animations : DEFAULT_PREFS.animations;
 
-    storage.setItem(PREFS_STORAGE_KEY, JSON.stringify({ mode, preset, speed }));
+    storage.setItem(PREFS_STORAGE_KEY, JSON.stringify({ mode, preset, speed, animations }));
     return true;
   } catch {
     return false;

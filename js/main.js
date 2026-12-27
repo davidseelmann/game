@@ -117,6 +117,8 @@ const dom = {
 
   turnToast: document.getElementById('turn-toast'),
   hexBoard: document.getElementById('hex-board'),
+  btnFxToggle: document.getElementById('btn-fx-toggle'),
+  fxToggleLabel: document.getElementById('fx-toggle-label'),
 
   railPrep: document.getElementById('rail-prep'),
   phaseLabel: document.getElementById('phase-label'),
@@ -168,6 +170,7 @@ const ICON_PLAY = '<polygon points="3,1.8 12,7 3,12.2" />';
 const initialPrefs = loadPrefs();
 let state = null;
 let speed = initialPrefs.speed;
+let animationsEnabled = initialPrefs.animations;
 let isPaused = false;
 let isAIThinking = false;
 let isReplayMode = false;
@@ -892,36 +895,19 @@ function runOneTick() {
   }
 
   const bounceKeys =
-    speed <= 4 && event.type === 'expand' ? new Set([event.toKey]) : null;
+    animationsEnabled && speed <= 4 && event.type === 'expand' ? new Set([event.toKey]) : null;
 
   syncUI({ bounceAreaKeys: bounceKeys });
-  renderer.playEventFX(event, { fastMode: speed >= 8 });
 
-  if (speed <= 4) {
-    if (event.type === 'expand') {
+  if (animationsEnabled) {
+    if (event.type === 'clash' || event.type === 'self') {
+      renderer.playEventFX(event, { fastMode: speed >= 8 });
+    } else if (event.type === 'expand') {
       renderer.playClaimPopFX(event.toKey, event.player);
-      if (event.merged) {
+      if (event.merged && speed <= 4) {
         const mergePt = renderer.getHexClientPoint(event.toKey);
         if (mergePt) {
           spawnSparkleBurst(mergePt.x, mergePt.y, { color: '#FFF066', count: 8, spread: 42 });
-        }
-      }
-    } else if (event.type === 'clash') {
-      clashFxCounter += 1;
-      const shouldSpawnArc = speed <= 2 || clashFxCounter % 2 === 1;
-      const pA = renderer.getHexClientPoint(event.fromKey);
-      const pB = renderer.getHexClientPoint(event.toKey);
-      if (pA && pB && shouldSpawnArc) {
-        const midX = (pA.x + pB.x) / 2;
-        const midY = (pA.y + pB.y) / 2;
-        const winnerColor = (PLAYER_COLORS[event.pointWinner] || PLAYER_COLORS[1]).clash;
-        const targetEl = getScoreEl(event.pointWinner);
-        spawnSparkleBurst(midX, midY, { color: winnerColor, count: speed <= 2 ? 6 : 4, spread: 34 });
-        if (targetEl) {
-          spawnFlyingStar(midX, midY, targetEl, {
-            color: winnerColor,
-            duration: speed <= 2 ? 400 : 270,
-          });
         }
       }
     }
@@ -1187,11 +1173,23 @@ function handleSkipToEnd() {
   triggerVictoryCelebration();
 }
 
+function syncFxToggleUI() {
+  if (dom.btnFxToggle) {
+    dom.btnFxToggle.classList.toggle('is-on', animationsEnabled);
+    dom.btnFxToggle.classList.toggle('is-off', !animationsEnabled);
+    dom.btnFxToggle.setAttribute('aria-pressed', String(animationsEnabled));
+  }
+  if (dom.fxToggleLabel) {
+    dom.fxToggleLabel.textContent = animationsEnabled ? 'FX ON' : 'FX OFF';
+  }
+}
+
 function persistCurrentPrefs() {
   savePrefs({
     mode: dom.selectMode.value,
     preset: dom.selectSize.value,
     speed,
+    animations: animationsEnabled,
   });
 }
 
@@ -1199,6 +1197,16 @@ function persistCurrentPrefs() {
 dom.btnNewGame.addEventListener('click', startNewGame);
 dom.btnPlayAgain.addEventListener('click', startNewGame);
 if (dom.btnReplay) dom.btnReplay.addEventListener('click', startReplay);
+if (dom.btnFxToggle) {
+  dom.btnFxToggle.addEventListener('click', () => {
+    animationsEnabled = !animationsEnabled;
+    if (!animationsEnabled) {
+      renderer.clearFX();
+    }
+    persistCurrentPrefs();
+    syncFxToggleUI();
+  });
+}
 dom.selectMode.addEventListener('change', () => {
   persistCurrentPrefs();
   startNewGame();
@@ -1265,6 +1273,7 @@ window.addEventListener('keydown', (e) => {
 bindJuicyButtons(document);
 dom.selectMode.value = initialPrefs.mode;
 dom.selectSize.value = initialPrefs.preset;
+syncFxToggleUI();
 syncAchievementHeader();
 if (dom.rulesBadge && hasSeenRules()) {
   dom.rulesBadge.hidden = true;

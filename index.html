@@ -22,20 +22,20 @@
   <script type="importmap">
     {
       "imports": {
-        "./js/engine.js": "./js/engine.js?v=20261227-10",
-        "./js/ai.js": "./js/ai.js?v=20261227-10",
-        "./js/ai-weights.js": "./js/ai-weights.js?v=20261227-10",
-        "./js/fast-sim.js": "./js/fast-sim.js?v=20261227-10",
-        "./js/elo.js": "./js/elo.js?v=20261227-10",
-        "./js/hex.js": "./js/hex.js?v=20261227-10",
-        "./js/renderer.js": "./js/renderer.js?v=20261227-10",
-        "./js/juice.js": "./js/juice.js?v=20261227-10",
-        "./js/achievements.js": "./js/achievements.js?v=20261227-10",
-        "./js/prefs.js": "./js/prefs.js?v=20261227-10"
+        "./js/engine.js": "./js/engine.js?v=20261227-11",
+        "./js/ai.js": "./js/ai.js?v=20261227-11",
+        "./js/ai-weights.js": "./js/ai-weights.js?v=20261227-11",
+        "./js/fast-sim.js": "./js/fast-sim.js?v=20261227-11",
+        "./js/elo.js": "./js/elo.js?v=20261227-11",
+        "./js/hex.js": "./js/hex.js?v=20261227-11",
+        "./js/renderer.js": "./js/renderer.js?v=20261227-11",
+        "./js/juice.js": "./js/juice.js?v=20261227-11",
+        "./js/achievements.js": "./js/achievements.js?v=20261227-11",
+        "./js/prefs.js": "./js/prefs.js?v=20261227-11"
       }
     }
   </script>
-  <link rel="stylesheet" href="./styles.css?v=20261227-10" />
+  <link rel="stylesheet" href="./styles.css?v=20261227-11" />
 </head>
 <body>
   <!-- Rich Deep Twilight-Slate Tabletop Arena Atmosphere -->
@@ -220,6 +220,19 @@
           aria-label="HexClash game board"
           xmlns="http://www.w3.org/2000/svg"
         ></svg>
+        <button
+          id="btn-fx-toggle"
+          class="btn-fx-toggle is-on"
+          type="button"
+          aria-pressed="true"
+          aria-label="Toggle selection animations"
+          title="Toggle selection animations"
+        >
+          <svg class="fx-toggle-svg" viewBox="0 0 16 16" width="12" height="12" fill="none" aria-hidden="true">
+            <path d="M3 13L12.5 3.5M10.5 3L13 3L13 5.5M13 13L3.5 3.5M5.5 3L3 3L3 5.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <span id="fx-toggle-label" class="fx-toggle-label">FX ON</span>
+        </button>
       </section>
 
       <!-- Player 2 Clash Card (COMPUTER — Electric Cyan/Blue) -->
@@ -566,6 +579,6 @@
   <!-- Dedicated Particle & Flying Star Overlay -->
   <div id="fx-overlay" class="fx-overlay" aria-hidden="true"></div>
 
-  <script type="module" src="./js/main.js?v=20261227-10"></script>
+  <script type="module" src="./js/main.js?v=20261227-11"></script>
 </body>
 </html>
