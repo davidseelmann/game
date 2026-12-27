@@ -7,6 +7,7 @@ import {
   stepTick,
 } from './engine.js';
 import { chooseAIMove } from './ai.js';
+import { hexDistance, parseKey } from './hex.js';
 import {
   AI_ELO,
   calculateEloChange,
@@ -16,6 +17,14 @@ import {
   loadPlayerElo,
   savePlayerElo,
 } from './elo.js';
+import {
+  ACHIEVEMENTS,
+  getAchievementSummary,
+  loadAchievementStore,
+  markAchievementsSeen,
+  recordAchievementEvent,
+  saveAchievementStore,
+} from './achievements.js';
 import { BoardRenderer } from './renderer.js';
 import {
   bindJuicyButtons,
@@ -42,6 +51,17 @@ const PLAYER_COLORS = {
   3: { spark: '#8EFF5E', clash: '#A8FF8C', confetti: '#52F56F' },
 };
 
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function rng() {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 const dom = {
   appShell: document.querySelector('.app-shell'),
   selectMode: document.getElementById('select-mode'),
@@ -49,6 +69,10 @@ const dom = {
   btnRules: document.getElementById('btn-rules'),
   rulesBadge: document.getElementById('rules-badge'),
   btnNewGame: document.getElementById('btn-new-game'),
+
+  btnAchievements: document.getElementById('btn-achievements'),
+  achCount: document.getElementById('ach-count'),
+  achBadge: document.getElementById('ach-badge'),
 
   vsBadge: document.getElementById('vs-badge'),
   flankP1: document.getElementById('flank-p1'),
@@ -94,6 +118,7 @@ const dom = {
 
   railFight: document.getElementById('rail-fight'),
   fightDockStatus: document.getElementById('fight-dock-status'),
+  fightDockEyebrow: document.getElementById('fight-dock-eyebrow'),
   btnPlayPause: document.getElementById('btn-play-pause'),
   playPauseSvg: document.getElementById('play-pause-svg'),
   playPauseLabel: document.getElementById('play-pause-label'),
@@ -107,11 +132,27 @@ const dom = {
   verdictEloSep: document.getElementById('verdict-elo-sep'),
   verdictElo: document.getElementById('verdict-elo'),
   verdictMeta: document.getElementById('verdict-meta'),
+  btnReplay: document.getElementById('btn-replay'),
   btnPlayAgain: document.getElementById('btn-play-again'),
 
   rulesModal: document.getElementById('rules-modal'),
   btnCloseRules: document.getElementById('btn-close-rules'),
   btnRulesGotIt: document.getElementById('btn-rules-got-it'),
+
+  achModal: document.getElementById('achievements-modal'),
+  btnCloseAch: document.getElementById('btn-close-achievements'),
+  achProgressText: document.getElementById('ach-progress-text'),
+  achProgressFill: document.getElementById('ach-progress-fill'),
+  achStatCommon: document.getElementById('ach-stat-common'),
+  achStatRare: document.getElementById('ach-stat-rare'),
+  achStatEpic: document.getElementById('ach-stat-epic'),
+  achFilterTabs: Array.from(document.querySelectorAll('.ach-tab')),
+  achList: document.getElementById('ach-list'),
+
+  achToast: document.getElementById('ach-toast'),
+  achToastIcon: document.getElementById('ach-toast-icon'),
+  achToastRarity: document.getElementById('ach-toast-rarity'),
+  achToastTitle: document.getElementById('ach-toast-title'),
 };
 
 const ICON_PAUSE = '<rect x="2.5" y="2" width="3" height="10" rx="0.8" /><rect x="8.5" y="2" width="3" height="10" rx="0.8" />';
@@ -121,12 +162,25 @@ let state = null;
 let speed = 1;
 let isPaused = false;
 let isAIThinking = false;
+let isReplayMode = false;
+let currentFightSeed = 1;
+let currentSeedPlacements = [];
+let fightRng = Math.random;
+let lastMatchRecording = null;
+let matchRecorded = false;
 let tickTimer = null;
 let aiTimer = null;
 let toastTimer = null;
 let toastHideTimer = null;
 let modalCloseTimer = null;
+let achModalCloseTimer = null;
+let achToastTimer = null;
+let achToastHideTimer = null;
+const achToastQueue = [];
+let achToastShowing = false;
+let activeAchFilter = 'all';
 let playerElo = loadPlayerElo();
+let achStore = loadAchievementStore();
 let lastEloChange = null;
 let celebratedFinish = false;
 let clashFxCounter = 0;
@@ -155,8 +209,171 @@ function dismissRulesBadge() {
   }
 }
 
+function syncAchievementHeader() {
+  const summary = getAchievementSummary(achStore);
+  if (dom.achCount) {
+    dom.achCount.textContent = `${summary.unlocked}/${summary.total}`;
+  }
+  if (dom.achBadge) {
+    dom.achBadge.hidden = !(achStore.unseenCount > 0);
+  }
+}
+
+function showNextAchToast() {
+  if (achToastShowing || achToastQueue.length === 0 || !dom.achToast) return;
+  const item = achToastQueue.shift();
+  achToastShowing = true;
+
+  dom.achToast.className = `ach-toast rarity-${item.rarity}`;
+  if (dom.achToastIcon) dom.achToastIcon.textContent = item.icon;
+  if (dom.achToastRarity) dom.achToastRarity.textContent = `${item.rarity.toUpperCase()} UNLOCKED`;
+  if (dom.achToastTitle) dom.achToastTitle.textContent = item.title;
+  dom.achToast.hidden = false;
+
+  if (achToastTimer !== null) clearTimeout(achToastTimer);
+  if (achToastHideTimer !== null) clearTimeout(achToastHideTimer);
+
+  achToastTimer = setTimeout(() => {
+    achToastTimer = null;
+    dom.achToast.classList.add('is-hiding');
+    achToastHideTimer = setTimeout(() => {
+      achToastHideTimer = null;
+      dom.achToast.hidden = true;
+      dom.achToast.classList.remove('is-hiding');
+      achToastShowing = false;
+      showNextAchToast();
+    }, 220);
+  }, 2200);
+}
+
+function handleAchievementEvent(eventName, payload = {}) {
+  const newlyUnlocked = recordAchievementEvent(achStore, eventName, payload);
+  if (newlyUnlocked.length > 0) {
+    saveAchievementStore(achStore);
+    syncAchievementHeader();
+    // Queue up to 4 toasts per burst so massive match unlocks stay snappy
+    const toShow = newlyUnlocked.slice(0, 4);
+    for (const item of toShow) achToastQueue.push(item);
+    showNextAchToast();
+    if (dom.achModal && !dom.achModal.hidden) renderAchievementsModal();
+  } else if (
+    eventName === 'place_marker' ||
+    eventName === 'match_complete' ||
+    eventName === 'open_rules' ||
+    eventName === 'watch_replay' ||
+    eventName === 'use_speed_8x' ||
+    eventName === 'use_pause' ||
+    eventName === 'use_skip'
+  ) {
+    saveAchievementStore(achStore);
+  }
+}
+
+function renderAchievementsModal() {
+  if (!dom.achList) return;
+  const summary = getAchievementSummary(achStore);
+  const pct = summary.total > 0 ? Math.round((summary.unlocked / summary.total) * 100) : 0;
+
+  if (dom.achProgressText) dom.achProgressText.textContent = `${summary.unlocked} / ${summary.total} Unlocked`;
+  if (dom.achProgressFill) dom.achProgressFill.style.width = `${pct}%`;
+  if (dom.achStatCommon) dom.achStatCommon.textContent = `C ${summary.common.unlocked}/${summary.common.total}`;
+  if (dom.achStatRare) dom.achStatRare.textContent = `R ${summary.rare.unlocked}/${summary.rare.total}`;
+  if (dom.achStatEpic) dom.achStatEpic.textContent = `E ${summary.epic.unlocked}/${summary.epic.total}`;
+
+  for (const tab of dom.achFilterTabs) {
+    tab.classList.toggle('is-active', tab.dataset.filter === activeAchFilter);
+  }
+
+  const filtered = ACHIEVEMENTS.filter((item) => {
+    const isUnlocked = Boolean(achStore.unlocked[item.id]);
+    if (activeAchFilter === 'unlocked') return isUnlocked;
+    if (activeAchFilter === 'common' || activeAchFilter === 'rare' || activeAchFilter === 'epic') {
+      return item.rarity === activeAchFilter;
+    }
+    return true;
+  });
+
+  // Sort unlocked first within current filter
+  filtered.sort((a, b) => {
+    const au = achStore.unlocked[a.id] ? 1 : 0;
+    const bu = achStore.unlocked[b.id] ? 1 : 0;
+    return bu - au;
+  });
+
+  dom.achList.innerHTML = '';
+  if (filtered.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'ach-empty';
+    empty.textContent = 'No achievements unlocked in this filter yet — keep clashing!';
+    dom.achList.appendChild(empty);
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  for (const item of filtered) {
+    const unlocked = Boolean(achStore.unlocked[item.id]);
+    const card = document.createElement('div');
+    card.className = `ach-card rarity-${item.rarity}${unlocked ? ' is-unlocked' : ''}`;
+    card.setAttribute('role', 'listitem');
+
+    const icon = document.createElement('span');
+    icon.className = 'ach-icon';
+    icon.textContent = item.icon;
+    icon.setAttribute('aria-hidden', 'true');
+
+    const copy = document.createElement('div');
+    copy.className = 'ach-card-copy';
+
+    const head = document.createElement('div');
+    head.className = 'ach-card-head';
+
+    const title = document.createElement('span');
+    title.className = 'ach-card-title';
+    title.textContent = item.title;
+
+    const tag = document.createElement('span');
+    tag.className = `ach-rarity-tag rarity-${item.rarity}`;
+    tag.textContent = item.rarity;
+
+    head.append(title, tag);
+
+    const desc = document.createElement('p');
+    desc.className = 'ach-card-desc';
+    desc.textContent = item.desc;
+
+    copy.append(head, desc);
+    card.append(icon, copy);
+    frag.appendChild(card);
+  }
+  dom.achList.appendChild(frag);
+}
+
+function openAchievementsModal() {
+  markAchievementsSeen(achStore);
+  saveAchievementStore(achStore);
+  syncAchievementHeader();
+  if (achModalCloseTimer !== null) {
+    clearTimeout(achModalCloseTimer);
+    achModalCloseTimer = null;
+  }
+  renderAchievementsModal();
+  dom.achModal.classList.remove('is-closing');
+  dom.achModal.hidden = false;
+}
+
+function closeAchievementsModal() {
+  if (!dom.achModal || dom.achModal.hidden || dom.achModal.classList.contains('is-closing')) return;
+  dom.achModal.classList.add('is-closing');
+  achModalCloseTimer = setTimeout(() => {
+    achModalCloseTimer = null;
+    dom.achModal.hidden = true;
+    dom.achModal.classList.remove('is-closing');
+  }, 160);
+}
+
 function openRulesModal() {
   dismissRulesBadge();
+  handleAchievementEvent('open_rules');
   if (modalCloseTimer !== null) {
     clearTimeout(modalCloseTimer);
     modalCloseTimer = null;
@@ -173,6 +390,43 @@ function closeRulesModal() {
     dom.rulesModal.hidden = true;
     dom.rulesModal.classList.remove('is-closing');
   }, 160);
+}
+
+function evaluatePrepSnapshot() {
+  if (!state) return;
+  const areasInfo = computeAreas(state);
+  const p1Areas = areasInfo.areas.filter((a) => a.owner === 1);
+  const maxClusterSize = p1Areas.reduce((m, a) => Math.max(m, a.size), 0);
+  const p1Keys = [];
+  for (const [key, owner] of state.cells.entries()) {
+    if (owner === 1) p1Keys.push(key);
+  }
+  let allOnRim = p1Keys.length > 0;
+  let allInner = p1Keys.length > 0;
+  let oppAdjacentCount = 0;
+
+  for (const key of p1Keys) {
+    const coord = state.coordMap.get(key) || parseKey(key);
+    const dist = hexDistance(coord, { q: 0, r: 0 });
+    if (dist !== state.radius) allOnRim = false;
+    if (dist > 2) allInner = false;
+    const ns = state.neighborMap.get(key) || [];
+    if (ns.some((nk) => {
+      const o = state.cells.get(nk);
+      return o !== null && o !== 1;
+    })) {
+      oppAdjacentCount += 1;
+    }
+  }
+
+  handleAchievementEvent('prep_complete', {
+    clusterCount: p1Areas.length,
+    maxClusterSize,
+    totalPlaced: p1Keys.length,
+    allOnRim,
+    allInner,
+    oppAdjacentCount,
+  });
 }
 
 function clearTurnToast() {
@@ -296,7 +550,7 @@ function triggerVictoryCelebration() {
 
   spawnVictoryConfetti(originX, originY, teamColor);
 
-  if (isRanked1v1Mode() && lastEloChange && lastEloChange.delta > 0 && dom.eloP1) {
+  if (!isReplayMode && isRanked1v1Mode() && lastEloChange && lastEloChange.delta > 0 && dom.eloP1) {
     for (let i = 0; i < 3; i++) {
       setTimeout(() => {
         spawnFlyingStar(
@@ -363,6 +617,12 @@ function startNewGame() {
   clearTimers();
   isPaused = false;
   isAIThinking = false;
+  isReplayMode = false;
+  matchRecorded = false;
+  lastMatchRecording = null;
+  currentFightSeed = ((Math.random() * 0x7fffffff) | 0) || 1;
+  currentSeedPlacements = [];
+  fightRng = mulberry32(currentFightSeed);
   lastEloChange = null;
   celebratedFinish = false;
   clashFxCounter = 0;
@@ -385,18 +645,120 @@ function startNewGame() {
   showTurnToast(state.currentPlayer, { autoHideMs: 850 });
 }
 
-function applyFinalEloIfNeeded() {
-  if (!state || state.phase !== 'finished' || !isRanked1v1Mode() || lastEloChange !== null) {
+function startReplay() {
+  if (!lastMatchRecording) return;
+  const rec = lastMatchRecording;
+  handleAchievementEvent('watch_replay');
+
+  clearTimers();
+  isReplayMode = true;
+  isPaused = false;
+  isAIThinking = false;
+  celebratedFinish = false;
+  clashFxCounter = 0;
+  prevTurnPlayer = null;
+  displayedScores = { 1: 0, 2: 0, 3: 0 };
+  dom.scoreP1.textContent = '0';
+  dom.scoreP2.textContent = '0';
+  if (dom.scoreP3) dom.scoreP3.textContent = '0';
+
+  state = createGame({
+    preset: rec.preset,
+    mode: rec.mode,
+    numPlayers: rec.numPlayers,
+  });
+
+  for (const p of rec.seedPlacements) {
+    placeMarker(state, p.key);
+  }
+
+  fightRng = mulberry32(rec.fightSeed);
+  renderer.initBoard(state);
+  syncUI();
+
+  if (state.phase === 'fighting') {
+    scheduleNextTick(320);
+  }
+}
+
+function recordMatchCompletionIfNeeded() {
+  if (!state || state.phase !== 'finished' || isReplayMode || matchRecorded) {
     return;
   }
-  lastEloChange = calculateEloChange({
-    playerElo,
-    pointsScored: state.scores[1],
-    pointsLost: state.scores[2],
-    opponentElo: AI_ELO,
+  matchRecorded = true;
+
+  // Snapshot exact replay recording
+  lastMatchRecording = {
+    preset: state.preset,
+    mode: state.mode,
+    numPlayers: state.numPlayers || 2,
+    seedPlacements: currentSeedPlacements.slice(),
+    fightSeed: currentFightSeed,
+  };
+
+  if (isRanked1v1Mode() && lastEloChange === null) {
+    lastEloChange = calculateEloChange({
+      playerElo,
+      pointsScored: state.scores[1],
+      pointsLost: state.scores[2],
+      opponentElo: AI_ELO,
+    });
+    playerElo = lastEloChange.newElo;
+    savePlayerElo(playerElo);
+  }
+
+  const areasInfo = computeAreas(state);
+  const ownedCounts = countOwnedHexes(state);
+  const n = state.numPlayers || 2;
+  const myScore = state.scores[1] || 0;
+  let maxOppScore = 0;
+  let sumOppScores = 0;
+  let maxOppTiles = 0;
+  for (let p = 2; p <= n; p++) {
+    const sc = state.scores[p] || 0;
+    if (sc > maxOppScore) maxOppScore = sc;
+    sumOppScores += sc;
+    const tc = ownedCounts[p] || 0;
+    if (tc > maxOppTiles) maxOppTiles = tc;
+  }
+
+  handleAchievementEvent('match_complete', {
+    mode: state.mode,
+    preset: state.preset,
+    isPlayerWin: state.winner === 1,
+    isLoss: state.winner !== 0 && state.winner !== 1,
+    isDraw: state.winner === 0,
+    myScore,
+    maxOppScore,
+    sumOppScores,
+    myTiles: ownedCounts[1] || 0,
+    maxOppTiles,
+    totalCells: state.totalCells,
+    myAreas: areasInfo.countByPlayer[1] || 0,
+    myLargestArea: areasInfo.largestByPlayer[1] || 0,
+    clashes: state.stats.clashes,
+    rounds: state.round,
+    merges: state.stats.merges,
+    myTieWins: state.stats.tieWins[1] || 0,
+    eloDelta: lastEloChange ? lastEloChange.delta : 0,
+    newElo: playerElo,
   });
-  playerElo = lastEloChange.newElo;
-  savePlayerElo(playerElo);
+}
+
+function recordPlacementAchievement(key, player) {
+  if (player !== 1) return;
+  const coord = state.coordMap.get(key) || parseKey(key);
+  const dist = hexDistance(coord, { q: 0, r: 0 });
+  const ns = state.neighborMap.get(key) || [];
+  const adjacentToOpp = ns.some((nk) => {
+    const o = state.cells.get(nk);
+    return o !== null && o !== 1;
+  });
+  handleAchievementEvent('place_marker', {
+    isCenter: coord.q === 0 && coord.r === 0,
+    isRim: dist === state.radius,
+    adjacentToOpp,
+  });
 }
 
 function handleHexClick(key) {
@@ -406,9 +768,13 @@ function handleHexClick(key) {
   const result = placeMarker(state, key);
   if (!result.ok) return;
 
+  currentSeedPlacements.push({ key, player: result.player });
+  recordPlacementAchievement(key, result.player);
+
   const bounceKeys = new Set([key]);
 
   if (result.transitionedToFight) {
+    evaluatePrepSnapshot();
     clearTurnToast();
     syncUI({ bounceAreaKeys: bounceKeys });
     triggerPlacementJuice(key, result.player);
@@ -451,11 +817,13 @@ function queueAIMove() {
     }
 
     const result = placeMarker(state, aiKey);
+    currentSeedPlacements.push({ key: aiKey, player: result.player });
     const bounceKeys = new Set([aiKey]);
     syncUI({ bounceAreaKeys: bounceKeys });
     triggerPlacementJuice(aiKey, result.player);
 
     if (result.transitionedToFight) {
+      evaluatePrepSnapshot();
       clearTurnToast();
       scheduleNextTick(380);
     } else if (state.phase === 'prep' && isComputerPlayer(state.currentPlayer)) {
@@ -483,7 +851,7 @@ function scheduleNextTick(delayOverride = null) {
 function runOneTick() {
   if (!state || state.phase !== 'fighting' || isPaused) return;
 
-  const event = stepTick(state);
+  const event = stepTick(state, fightRng);
   if (!event) {
     syncUI();
     return;
@@ -562,7 +930,7 @@ function renderPips(container, placed, total) {
 }
 
 function syncUI({ bounceAreaKeys = null } = {}) {
-  applyFinalEloIfNeeded();
+  recordMatchCompletionIfNeeded();
 
   const names = getPlayerNames();
   const areasInfo = computeAreas(state);
@@ -686,7 +1054,13 @@ function syncUI({ bounceAreaKeys = null } = {}) {
   dom.railPrep.hidden = !isPrep;
   dom.railFight.hidden = !isFighting;
   if (dom.fightDockStatus) dom.fightDockStatus.hidden = !isFighting;
+  if (dom.fightDockEyebrow) {
+    dom.fightDockEyebrow.textContent = isReplayMode ? 'Replay' : 'Clash';
+    dom.fightDockEyebrow.classList.toggle('rail-eyebrow-replay', isReplayMode);
+    dom.fightDockEyebrow.classList.toggle('rail-eyebrow-battle', !isReplayMode);
+  }
   dom.railVerdict.hidden = !isFinished;
+  if (dom.btnReplay) dom.btnReplay.hidden = !(isFinished && lastMatchRecording);
   dom.btnPlayAgain.hidden = !isFinished;
 
   if (isPrep) {
@@ -734,6 +1108,7 @@ function togglePause() {
   if (!state || state.phase !== 'fighting') return;
   isPaused = !isPaused;
   if (isPaused) {
+    handleAchievementEvent('use_pause');
     if (tickTimer !== null) {
       clearTimeout(tickTimer);
       tickTimer = null;
@@ -747,10 +1122,11 @@ function togglePause() {
 
 function handleSkipToEnd() {
   if (!state || state.phase !== 'fighting') return;
+  handleAchievementEvent('use_skip');
   clearTimers();
   isPaused = false;
   renderer.clearFX();
-  runToCompletion(state);
+  runToCompletion(state, fightRng);
   syncUI();
   triggerVictoryCelebration();
 }
@@ -758,6 +1134,7 @@ function handleSkipToEnd() {
 // Event bindings
 dom.btnNewGame.addEventListener('click', startNewGame);
 dom.btnPlayAgain.addEventListener('click', startNewGame);
+if (dom.btnReplay) dom.btnReplay.addEventListener('click', startReplay);
 dom.selectMode.addEventListener('change', startNewGame);
 dom.selectSize.addEventListener('change', startNewGame);
 
@@ -767,6 +1144,7 @@ dom.btnSkip.addEventListener('click', handleSkipToEnd);
 for (const btn of dom.speedButtons) {
   btn.addEventListener('click', () => {
     speed = Number(btn.dataset.speed) || 1;
+    if (speed === 8) handleAchievementEvent('use_speed_8x');
     syncUI();
     if (state && state.phase === 'fighting' && !isPaused) {
       scheduleNextTick();
@@ -781,13 +1159,30 @@ dom.rulesModal.addEventListener('click', (e) => {
   if (e.target === dom.rulesModal) closeRulesModal();
 });
 
+if (dom.btnAchievements) dom.btnAchievements.addEventListener('click', openAchievementsModal);
+if (dom.btnCloseAch) dom.btnCloseAch.addEventListener('click', closeAchievementsModal);
+if (dom.achModal) {
+  dom.achModal.addEventListener('click', (e) => {
+    if (e.target === dom.achModal) closeAchievementsModal();
+  });
+}
+for (const tab of dom.achFilterTabs) {
+  tab.addEventListener('click', () => {
+    activeAchFilter = tab.dataset.filter || 'all';
+    renderAchievementsModal();
+  });
+}
+
 window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return;
   if (e.key === 'Escape') {
     closeRulesModal();
+    closeAchievementsModal();
     return;
   }
-  if (e.code === 'Space' && state && state.phase === 'fighting' && dom.rulesModal.hidden) {
+  const modalOpen =
+    !dom.rulesModal.hidden || (dom.achModal && !dom.achModal.hidden);
+  if (e.code === 'Space' && state && state.phase === 'fighting' && !modalOpen) {
     e.preventDefault();
     togglePause();
   } else if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -797,6 +1192,7 @@ window.addEventListener('keydown', (e) => {
 
 // Boot
 bindJuicyButtons(document);
+syncAchievementHeader();
 if (dom.rulesBadge && hasSeenRules()) {
   dom.rulesBadge.hidden = true;
 }

@@ -22,18 +22,19 @@
   <script type="importmap">
     {
       "imports": {
-        "./js/engine.js": "./js/engine.js?v=20261227-7",
-        "./js/ai.js": "./js/ai.js?v=20261227-7",
-        "./js/ai-weights.js": "./js/ai-weights.js?v=20261227-7",
-        "./js/fast-sim.js": "./js/fast-sim.js?v=20261227-7",
-        "./js/elo.js": "./js/elo.js?v=20261227-7",
-        "./js/hex.js": "./js/hex.js?v=20261227-7",
-        "./js/renderer.js": "./js/renderer.js?v=20261227-7",
-        "./js/juice.js": "./js/juice.js?v=20261227-7"
+        "./js/engine.js": "./js/engine.js?v=20261227-8",
+        "./js/ai.js": "./js/ai.js?v=20261227-8",
+        "./js/ai-weights.js": "./js/ai-weights.js?v=20261227-8",
+        "./js/fast-sim.js": "./js/fast-sim.js?v=20261227-8",
+        "./js/elo.js": "./js/elo.js?v=20261227-8",
+        "./js/hex.js": "./js/hex.js?v=20261227-8",
+        "./js/renderer.js": "./js/renderer.js?v=20261227-8",
+        "./js/juice.js": "./js/juice.js?v=20261227-8",
+        "./js/achievements.js": "./js/achievements.js?v=20261227-8"
       }
     }
   </script>
-  <link rel="stylesheet" href="./styles.css?v=20261227-7" />
+  <link rel="stylesheet" href="./styles.css?v=20261227-8" />
 </head>
 <body>
   <!-- Rich Deep Twilight-Slate Tabletop Arena Atmosphere -->
@@ -145,6 +146,18 @@
             <strong id="elo-p2" class="elo-value text-stroke">1000</strong>
           </span>
         </div>
+
+        <button id="btn-achievements" class="btn-juicy btn-amber btn-ach-top" type="button" aria-label="Achievements">
+          <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
+          <svg class="ach-top-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+            <path d="M7 4H17V10.5C17 13.6 14.8 16 12 16C9.2 16 7 13.6 7 10.5V4Z" fill="#FFF066" stroke="#14161F" stroke-width="2.1" stroke-linejoin="round"/>
+            <path d="M7 6.5H4.5C4.5 9.2 5.4 11 7 11.4M17 6.5H19.5C19.5 9.2 18.6 11 17 11.4" stroke="#14161F" stroke-width="2.1" stroke-linecap="round"/>
+            <rect x="10.2" y="16" width="3.6" height="3" fill="#E58E00" stroke="#14161F" stroke-width="1.6"/>
+            <rect x="7.5" y="18.6" width="9" height="2.8" rx="1.2" fill="#B86B00" stroke="#14161F" stroke-width="1.6"/>
+          </svg>
+          <span id="ach-count" class="btn-label ach-count-label text-stroke">0/116</span>
+          <span id="ach-badge" class="notif-dot" aria-hidden="true" hidden></span>
+        </button>
       </nav>
     </header>
 
@@ -352,9 +365,20 @@
           </div>
 
           <div id="fight-dock-status" class="dock-status-pill dock-fight-pill" hidden>
-            <span class="rail-eyebrow rail-eyebrow-battle text-stroke">Clash</span>
+            <span id="fight-dock-eyebrow" class="rail-eyebrow rail-eyebrow-battle text-stroke">Clash</span>
             <span id="fight-counter" class="rail-mono text-stroke">10 / 61</span>
           </div>
+
+          <button id="btn-replay" class="btn-juicy btn-royal btn-replay" type="button" hidden>
+            <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
+            <svg class="dock-btn-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
+              <path d="M5.5 11.5A6.5 6.5 0 1 1 7.2 16.2" stroke="#14161F" stroke-width="4.2" stroke-linecap="round"/>
+              <path d="M5.5 11.5A6.5 6.5 0 1 1 7.2 16.2" stroke="#FFFFFF" stroke-width="2.1" stroke-linecap="round"/>
+              <polygon points="3.5,8.5 8.5,12.5 3.5,13.5" fill="#FFFFFF" stroke="#14161F" stroke-width="1.3" stroke-linejoin="round"/>
+              <polygon points="10.2,8.5 15.8,12 10.2,15.5" fill="#FFF066" stroke="#14161F" stroke-width="1.4" stroke-linejoin="round"/>
+            </svg>
+            <span class="btn-label text-stroke">Replay</span>
+          </button>
 
           <button id="btn-play-again" class="btn-juicy btn-emerald btn-cta-idle btn-play-again" type="button" hidden>
             <span class="btn-face" aria-hidden="true">
@@ -475,9 +499,70 @@
     </div>
   </div>
 
+  <!-- AAA Clash-Style Achievements Modal -->
+  <div id="achievements-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="ach-modal-title" hidden>
+    <div class="modal-slate-frame modal-ach-frame">
+      <span class="modal-rivet mr-tl" aria-hidden="true"></span>
+      <span class="modal-rivet mr-tr" aria-hidden="true"></span>
+      <span class="modal-rivet mr-bl" aria-hidden="true"></span>
+      <span class="modal-rivet mr-br" aria-hidden="true"></span>
+
+      <div class="modal-ribbon-gold">
+        <span class="btn-face" aria-hidden="true">
+          <span class="btn-gloss"></span>
+          <span class="btn-shine"></span>
+        </span>
+        <h2 id="ach-modal-title" class="text-stroke-lg">Achievements</h2>
+      </div>
+
+      <button id="btn-close-achievements" class="btn-juicy btn-red btn-modal-close" type="button" aria-label="Close achievements">
+        <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
+        <svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" aria-hidden="true">
+          <line x1="4" y1="4" x2="14" y2="14" />
+          <line x1="14" y1="4" x2="4" y2="14" />
+        </svg>
+      </button>
+
+      <div class="modal-slate-body modal-ach-body">
+        <div class="ach-summary">
+          <div class="ach-summary-top">
+            <strong id="ach-progress-text" class="text-stroke">0 / 116 Unlocked</strong>
+            <div class="ach-rarity-counts">
+              <span id="ach-stat-common" class="ach-chip chip-common">C 0/0</span>
+              <span id="ach-stat-rare" class="ach-chip chip-rare">R 0/0</span>
+              <span id="ach-stat-epic" class="ach-chip chip-epic">E 0/0</span>
+            </div>
+          </div>
+          <div class="progress-track ach-progress-track" aria-hidden="true">
+            <div id="ach-progress-fill" class="progress-fill ach-progress-fill"></div>
+          </div>
+        </div>
+
+        <div class="ach-filter-bar" role="tablist" aria-label="Filter achievements by rarity">
+          <button class="ach-tab is-active" type="button" role="tab" data-filter="all">All</button>
+          <button class="ach-tab" type="button" role="tab" data-filter="common">Common</button>
+          <button class="ach-tab" type="button" role="tab" data-filter="rare">Rare</button>
+          <button class="ach-tab" type="button" role="tab" data-filter="epic">Epic</button>
+          <button class="ach-tab" type="button" role="tab" data-filter="unlocked">Unlocked</button>
+        </div>
+
+        <div id="ach-list" class="ach-list" role="list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Non-blocking Achievement Unlock Toast -->
+  <div id="ach-toast" class="ach-toast" role="status" aria-live="polite" hidden>
+    <span id="ach-toast-icon" class="ach-toast-icon" aria-hidden="true">🏆</span>
+    <span class="ach-toast-copy">
+      <span id="ach-toast-rarity" class="ach-toast-rarity">COMMON UNLOCKED</span>
+      <strong id="ach-toast-title" class="text-stroke">First Brick</strong>
+    </span>
+  </div>
+
   <!-- Dedicated Particle & Flying Star Overlay -->
   <div id="fx-overlay" class="fx-overlay" aria-hidden="true"></div>
 
-  <script type="module" src="./js/main.js?v=20261227-7"></script>
+  <script type="module" src="./js/main.js?v=20261227-8"></script>
 </body>
 </html>
