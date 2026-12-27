@@ -22,19 +22,19 @@
   <script type="importmap">
     {
       "imports": {
-        "./js/engine.js": "./js/engine.js?v=20261227-8",
-        "./js/ai.js": "./js/ai.js?v=20261227-8",
-        "./js/ai-weights.js": "./js/ai-weights.js?v=20261227-8",
-        "./js/fast-sim.js": "./js/fast-sim.js?v=20261227-8",
-        "./js/elo.js": "./js/elo.js?v=20261227-8",
-        "./js/hex.js": "./js/hex.js?v=20261227-8",
-        "./js/renderer.js": "./js/renderer.js?v=20261227-8",
-        "./js/juice.js": "./js/juice.js?v=20261227-8",
-        "./js/achievements.js": "./js/achievements.js?v=20261227-8"
+        "./js/engine.js": "./js/engine.js?v=20261227-9",
+        "./js/ai.js": "./js/ai.js?v=20261227-9",
+        "./js/ai-weights.js": "./js/ai-weights.js?v=20261227-9",
+        "./js/fast-sim.js": "./js/fast-sim.js?v=20261227-9",
+        "./js/elo.js": "./js/elo.js?v=20261227-9",
+        "./js/hex.js": "./js/hex.js?v=20261227-9",
+        "./js/renderer.js": "./js/renderer.js?v=20261227-9",
+        "./js/juice.js": "./js/juice.js?v=20261227-9",
+        "./js/achievements.js": "./js/achievements.js?v=20261227-9"
       }
     }
   </script>
-  <link rel="stylesheet" href="./styles.css?v=20261227-8" />
+  <link rel="stylesheet" href="./styles.css?v=20261227-9" />
 </head>
 <body>
   <!-- Rich Deep Twilight-Slate Tabletop Arena Atmosphere -->
@@ -90,7 +90,7 @@
             </svg>
           </span>
           <span class="resource-copy">
-            <span class="elo-tag">YOU</span>
+            <span id="elo-tag-p1" class="elo-tag">YOU</span>
             <strong id="elo-p1" class="elo-value text-stroke">1000</strong>
           </span>
           <span id="elo-delta-p1" class="elo-delta" hidden></span>
@@ -142,7 +142,7 @@
             </svg>
           </span>
           <span class="resource-copy">
-            <span class="elo-tag">Computer</span>
+            <span id="elo-tag-p2" class="elo-tag">Computer</span>
             <strong id="elo-p2" class="elo-value text-stroke">1000</strong>
           </span>
         </div>
@@ -467,7 +467,7 @@
             </span>
             <div class="rule-card-copy">
               <strong class="text-stroke">3. Win &amp; Elo</strong>
-              <p>Fill the board — highest score wins! Beat Computer (<em class="hl-gold">1000 Elo</em>) for a <em class="hl-emerald">+100 pt</em> win bonus.</p>
+              <p>Fill the board — highest score wins! Beat Computer (<em class="hl-gold">1000 Elo</em>) for a <em class="hl-emerald">+100 pt</em> win bonus; 3P tracks its own Elo vs each Computer.</p>
             </div>
           </div>
         </div>
@@ -563,6 +563,6 @@
   <!-- Dedicated Particle & Flying Star Overlay -->
   <div id="fx-overlay" class="fx-overlay" aria-hidden="true"></div>
 
-  <script type="module" src="./js/main.js?v=20261227-8"></script>
+  <script type="module" src="./js/main.js?v=20261227-9"></script>
 </body>
 </html>

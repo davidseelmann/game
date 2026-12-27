@@ -11,10 +11,13 @@ import { hexDistance, parseKey } from './hex.js';
 import {
   AI_ELO,
   calculateEloChange,
+  calculateMultiPlayerEloChange,
   formatElo,
   formatEloDelta,
   getDeltaSignClass,
+  loadPlayer3PElo,
   loadPlayerElo,
+  savePlayer3PElo,
   savePlayerElo,
 } from './elo.js';
 import {
@@ -85,9 +88,11 @@ const dom = {
   turnRibbonP2: document.getElementById('turn-ribbon-p2'),
   turnRibbonP3: document.getElementById('turn-ribbon-p3'),
   eloRowP1: document.getElementById('elo-row-p1'),
+  eloTagP1: document.getElementById('elo-tag-p1'),
   eloP1: document.getElementById('elo-p1'),
   eloDeltaP1: document.getElementById('elo-delta-p1'),
   eloRowP2: document.getElementById('elo-row-p2'),
+  eloTagP2: document.getElementById('elo-tag-p2'),
   eloP2: document.getElementById('elo-p2'),
   scoreP1: document.getElementById('score-p1'),
   scoreP2: document.getElementById('score-p2'),
@@ -180,6 +185,7 @@ const achToastQueue = [];
 let achToastShowing = false;
 let activeAchFilter = 'all';
 let playerElo = loadPlayerElo();
+let playerElo3P = loadPlayer3PElo();
 let achStore = loadAchievementStore();
 let lastEloChange = null;
 let celebratedFinish = false;
@@ -550,7 +556,7 @@ function triggerVictoryCelebration() {
 
   spawnVictoryConfetti(originX, originY, teamColor);
 
-  if (!isReplayMode && isRanked1v1Mode() && lastEloChange && lastEloChange.delta > 0 && dom.eloP1) {
+  if (!isReplayMode && isRankedMode() && lastEloChange && lastEloChange.delta > 0 && dom.eloP1) {
     for (let i = 0; i < 3; i++) {
       setTimeout(() => {
         spawnFlyingStar(
@@ -570,6 +576,10 @@ function is3PMode() {
 
 function isRanked1v1Mode() {
   return state.mode === 'ai-trained' || state.mode === 'ai-fast' || state.mode === 'ai-random';
+}
+
+function isRankedMode() {
+  return isRanked1v1Mode() || is3PMode();
 }
 
 function isComputerPlayer(p) {
@@ -705,6 +715,17 @@ function recordMatchCompletionIfNeeded() {
     });
     playerElo = lastEloChange.newElo;
     savePlayerElo(playerElo);
+  } else if (is3PMode() && lastEloChange === null) {
+    lastEloChange = calculateMultiPlayerEloChange({
+      playerElo: playerElo3P,
+      pointsScored: state.scores[1],
+      opponents: [
+        { pointsLost: state.scores[2], opponentElo: AI_ELO },
+        { pointsLost: state.scores[3], opponentElo: AI_ELO },
+      ],
+    });
+    playerElo3P = lastEloChange.newElo;
+    savePlayer3PElo(playerElo3P);
   }
 
   const areasInfo = computeAreas(state);
@@ -741,7 +762,7 @@ function recordMatchCompletionIfNeeded() {
     merges: state.stats.merges,
     myTieWins: state.stats.tieWins[1] || 0,
     eloDelta: lastEloChange ? lastEloChange.delta : 0,
-    newElo: playerElo,
+    newElo: is3PMode() ? playerElo3P : playerElo,
   });
 }
 
@@ -1022,10 +1043,15 @@ function syncUI({ bounceAreaKeys = null } = {}) {
     dom.turnRibbonP3.hidden = !p3Active;
   }
 
-  if (ranked1v1) {
+  if (ranked1v1 || is3P) {
+    const activeElo = is3P ? playerElo3P : playerElo;
     dom.eloRowP1.hidden = false;
     dom.eloRowP2.hidden = false;
-    dom.eloP1.textContent = formatElo(playerElo);
+    dom.eloRowP1.setAttribute('aria-label', is3P ? 'Your 3P Elo rating' : 'Your Elo rating');
+    dom.eloRowP2.setAttribute('aria-label', is3P ? 'Computers Elo rating (1000 each)' : 'Computer Elo rating');
+    if (dom.eloTagP1) dom.eloTagP1.textContent = is3P ? '3P YOU' : 'YOU';
+    if (dom.eloTagP2) dom.eloTagP2.textContent = is3P ? '2× COMP' : 'Computer';
+    dom.eloP1.textContent = formatElo(activeElo);
     dom.eloP2.textContent = formatElo(AI_ELO);
 
     if (isFinished && lastEloChange) {
@@ -1036,12 +1062,19 @@ function syncUI({ bounceAreaKeys = null } = {}) {
       dom.eloDeltaP1.className = `elo-delta ${signClass}`;
       dom.verdictEloSep.hidden = false;
       dom.verdictElo.hidden = false;
-      dom.verdictElo.textContent = `${deltaText} ELO`;
+      dom.verdictElo.textContent = is3P ? `${deltaText} 3P ELO` : `${deltaText} ELO`;
       dom.verdictElo.className = `verdict-elo ${signClass}`;
+      if (is3P && Array.isArray(lastEloChange.matchups) && lastEloChange.matchups.length >= 2) {
+        const [m1, m2] = lastEloChange.matchups;
+        dom.verdictElo.title = `vs Computer 1: ${formatEloDelta(m1.rawDelta)} • vs Computer 2: ${formatEloDelta(m2.rawDelta)}`;
+      } else {
+        dom.verdictElo.removeAttribute('title');
+      }
     } else {
       dom.eloDeltaP1.hidden = true;
       dom.verdictEloSep.hidden = true;
       dom.verdictElo.hidden = true;
+      dom.verdictElo.removeAttribute('title');
     }
   } else {
     dom.eloRowP1.hidden = true;
@@ -1049,6 +1082,7 @@ function syncUI({ bounceAreaKeys = null } = {}) {
     dom.eloDeltaP1.hidden = true;
     dom.verdictEloSep.hidden = true;
     dom.verdictElo.hidden = true;
+    dom.verdictElo.removeAttribute('title');
   }
 
   dom.railPrep.hidden = !isPrep;
