@@ -68,6 +68,7 @@ export class BoardRenderer {
       depth: el('g', { id: 'layer-depth' }),
       grid: el('g', { id: 'layer-grid' }),
       links: el('g', { id: 'layer-links' }),
+      innerGrid: el('g', { id: 'layer-inner-grid' }),
       stones: el('g', { id: 'layer-stones' }),
       labels: el('g', { id: 'layer-labels' }),
       fx: el('g', { id: 'layer-fx' }),
@@ -78,6 +79,7 @@ export class BoardRenderer {
       this.layers.depth,
       this.layers.grid,
       this.layers.links,
+      this.layers.innerGrid,
       this.layers.stones,
       this.layers.labels,
       this.layers.fx
@@ -98,7 +100,6 @@ export class BoardRenderer {
     };
 
     defs.append(
-      // Beveled carved stone frame + warm gold rim
       mkGrad('grad-frame-stone', '0%', '0%', '0%', '100%', [
         ['0%', '#495C7E'],
         ['52%', '#2D3C57'],
@@ -150,14 +151,14 @@ export class BoardRenderer {
       ])
     );
 
-    const filter = el('filter', {
+    const trayFilter = el('filter', {
       id: 'tray-shadow',
       x: '-16%',
       y: '-12%',
       width: '132%',
       height: '138%',
     });
-    filter.appendChild(
+    trayFilter.appendChild(
       el('feDropShadow', {
         dx: '0',
         dy: '16',
@@ -166,14 +167,29 @@ export class BoardRenderer {
         'flood-opacity': '0.68',
       })
     );
-    defs.appendChild(filter);
+
+    const badgeFilter = el('filter', {
+      id: 'badge-shadow',
+      x: '-35%',
+      y: '-30%',
+      width: '170%',
+      height: '180%',
+    });
+    badgeFilter.appendChild(
+      el('feDropShadow', {
+        dx: '0',
+        dy: '3',
+        stdDeviation: '2.8',
+        'flood-color': '#000000',
+        'flood-opacity': '0.45',
+      })
+    );
+
+    defs.append(trayFilter, badgeFilter);
 
     return defs;
   }
 
-  /**
-   * Maps a hex coordinate key to its current viewport client coordinates (for FX arcs).
-   */
   getHexClientPoint(key) {
     const pos = this.positions.get(key);
     if (!pos || !this.svg || typeof this.svg.createSVGPoint !== 'function') return null;
@@ -199,6 +215,7 @@ export class BoardRenderer {
     this.layers.depth.innerHTML = '';
     this.layers.grid.innerHTML = '';
     this.layers.links.innerHTML = '';
+    this.layers.innerGrid.innerHTML = '';
     this.layers.stones.innerHTML = '';
     this.layers.labels.innerHTML = '';
     this.layers.fx.innerHTML = '';
@@ -240,7 +257,6 @@ export class BoardRenderer {
       `${(-vbHalfW).toFixed(1)} ${(-vbHalfH + lipDepth * 0.35).toFixed(1)} ${(vbHalfW * 2).toFixed(1)} ${(vbHalfH * 2 + lipDepth * 0.2).toFixed(1)}`
     );
 
-    // Thick beveled stone & gold outer frame with extruded 3D lip
     this.layers.tray.append(
       el('polygon', {
         class: 'tray-lip',
@@ -265,7 +281,6 @@ export class BoardRenderer {
       })
     );
 
-    // Six gleaming gold corner rivets
     const rivetRing = (trayRadius + bedRadius) / 2;
     for (const v of flatTopHexVertices(0, 0, rivetRing)) {
       this.layers.tray.append(
@@ -294,7 +309,6 @@ export class BoardRenderer {
     for (const c of state.coords) {
       const pos = this.positions.get(c.key);
 
-      // 3D extruded tile thickness skirt below every hex
       const depthPoly = el('polygon', {
         class: 'hex-depth',
         points: hexPolygonPoints(pos.x, pos.y + tileDepth, drawSize),
@@ -341,7 +355,7 @@ export class BoardRenderer {
     }
   }
 
-  render(state, areasInfo, { interactive = false } = {}) {
+  render(state, areasInfo, { interactive = false, bounceAreaKeys = null } = {}) {
     if (this.currentRadius !== state.radius) {
       this.initBoard(state);
     }
@@ -372,9 +386,11 @@ export class BoardRenderer {
       );
     }
 
-    // Seamless raised merged territories with soft glossy specular caps
+    // Seamless raised merged territories
     this.layers.links.innerHTML = '';
+    this.layers.innerGrid.innerHTML = '';
     const linkWidth = this.drawSize * 1.05;
+    const innerGridSize = this.hexSize * 0.99;
     const drawnPairs = new Set();
     const drawnTriples = new Set();
 
@@ -383,6 +399,14 @@ export class BoardRenderer {
       const pA = this.positions.get(key);
       const neighbors = state.neighborMap.get(key);
       const fillUrl = `url(#grad-p${owner})`;
+
+      // Subtle low-opacity inner hex outline so individual tiles remain countable
+      this.layers.innerGrid.appendChild(
+        el('polygon', {
+          class: 'hex-inner-grid',
+          points: hexPolygonPoints(pA.x, pA.y, innerGridSize),
+        })
+      );
 
       for (let i = 0; i < neighbors.length; i++) {
         const nKey = neighbors[i];
@@ -461,7 +485,7 @@ export class BoardRenderer {
       this.layers.stones.appendChild(g);
     }
 
-    // Bold, glossy, white-stroked color-matched territory badges (huge & legible on 91-hex!)
+    // Floating, glossy, drop-shadowed territory count badges with merge/growth bounce
     this.layers.labels.innerHTML = '';
     if (areasInfo && areasInfo.areas.length > 0) {
       const fontSize = state.radius === 5 ? 14 : 15.5;
@@ -476,39 +500,45 @@ export class BoardRenderer {
         const labelText = String(area.size);
         const badgeR = labelText.length >= 2 ? r + 2.5 : r;
         const cy = pos.y + offsetY;
+        const shouldBounce =
+          bounceAreaKeys && area.cells.some((cellKey) => bounceAreaKeys.has(cellKey));
 
-        const g = el('g', { class: 'area-badge' });
-        g.append(
-          el('circle', {
-            class: 'area-badge-shadow',
-            cx: pos.x.toFixed(2),
-            cy: (cy + 3).toFixed(2),
-            r: (badgeR + 1.2).toFixed(2),
-          }),
+        const wrap = el('g', {
+          class: 'area-badge',
+          transform: `translate(${pos.x.toFixed(2)}, ${cy.toFixed(2)})`,
+          filter: 'url(#badge-shadow)',
+        });
+        const inner = el('g', {
+          class: shouldBounce ? 'area-badge-inner is-badge-pop' : 'area-badge-inner',
+        });
+
+        inner.append(
           el('circle', {
             class: `area-badge-bg is-p${area.owner}`,
-            cx: pos.x.toFixed(2),
-            cy: cy.toFixed(2),
+            cx: '0',
+            cy: '0',
             r: badgeR.toFixed(2),
           }),
           el('ellipse', {
             class: 'area-badge-gloss',
-            cx: pos.x.toFixed(2),
-            cy: (cy - badgeR * 0.44).toFixed(2),
-            rx: (badgeR * 0.62).toFixed(2),
+            cx: '0',
+            cy: (-badgeR * 0.44).toFixed(2),
+            rx: (badgeR * 0.64).toFixed(2),
             ry: (badgeR * 0.28).toFixed(2),
           }),
           Object.assign(
             el('text', {
               class: 'area-badge-text',
-              x: pos.x.toFixed(2),
-              y: (cy + 0.6).toFixed(2),
+              x: '0',
+              y: '0.6',
               style: `font-size: ${fontSize}px`,
             }),
             { textContent: labelText }
           )
         );
-        this.layers.labels.appendChild(g);
+
+        wrap.appendChild(inner);
+        this.layers.labels.appendChild(wrap);
       }
     }
   }
@@ -517,28 +547,58 @@ export class BoardRenderer {
     this.layers.fx.innerHTML = '';
   }
 
+  /**
+   * Tile placement micro-animation: hex pop (0.8 -> 1.12 -> 1.0) + radial flash ring.
+   */
   playPlaceFX(key, player) {
     const pos = this.positions.get(key);
     if (!pos) return;
 
-    while (this.layers.fx.childElementCount > 10) {
+    while (this.layers.fx.childElementCount > 12) {
       this.layers.fx.removeChild(this.layers.fx.firstChild);
     }
 
     const wrap = el('g', { transform: `translate(${pos.x.toFixed(2)}, ${pos.y.toFixed(2)})` });
-    const ring = el('polygon', {
-      class: `fx-place-ring is-p${player}`,
-      points: hexPolygonPoints(0, 0, this.drawSize * 0.94),
-    });
-    wrap.appendChild(ring);
+    wrap.append(
+      el('polygon', {
+        class: `fx-tile-pop is-p${player}`,
+        points: hexPolygonPoints(0, 0, this.drawSize * 0.94),
+      }),
+      el('polygon', {
+        class: `fx-place-ring is-p${player}`,
+        points: hexPolygonPoints(0, 0, this.drawSize * 0.94),
+      })
+    );
     this.layers.fx.appendChild(wrap);
     setTimeout(() => wrap.remove(), 380);
+  }
+
+  /**
+   * Snappy pop/flash for newly claimed tiles during Auto-Fight expansions.
+   */
+  playClaimPopFX(key, player) {
+    const pos = this.positions.get(key);
+    if (!pos) return;
+
+    while (this.layers.fx.childElementCount > 12) {
+      this.layers.fx.removeChild(this.layers.fx.firstChild);
+    }
+
+    const wrap = el('g', { transform: `translate(${pos.x.toFixed(2)}, ${pos.y.toFixed(2)})` });
+    wrap.appendChild(
+      el('polygon', {
+        class: `fx-tile-pop is-p${player}`,
+        points: hexPolygonPoints(0, 0, this.drawSize * 0.92),
+      })
+    );
+    this.layers.fx.appendChild(wrap);
+    setTimeout(() => wrap.remove(), 280);
   }
 
   playEventFX(event, { fastMode = false } = {}) {
     if (!event || fastMode || event.type !== 'clash') return;
 
-    while (this.layers.fx.childElementCount > 8) {
+    while (this.layers.fx.childElementCount > 10) {
       this.layers.fx.removeChild(this.layers.fx.firstChild);
     }
 

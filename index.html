@@ -19,7 +19,7 @@
     href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800;900&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./styles.css?v=20261227-4" />
+  <link rel="stylesheet" href="./styles.css?v=20261227-6" />
 </head>
 <body>
   <!-- Rich Deep Twilight-Slate Tabletop Arena Atmosphere -->
@@ -82,7 +82,7 @@
         </div>
       </div>
 
-      <!-- Dark Metallic Pill Dropdowns & Framed AI Trophy Badge -->
+      <!-- Dark Metallic Pill Dropdowns & Framed Computer Trophy Badge -->
       <nav class="topbar-controls" aria-label="Game controls">
         <div class="ctrl-select-wrap pill-metallic">
           <span class="btn-face" aria-hidden="true">
@@ -91,9 +91,9 @@
           <label class="ctrl-select" for="select-mode">
             <span class="sr-only">Opponent</span>
             <select id="select-mode" aria-label="Opponent">
-              <option value="ai-trained" selected>vs Trained AI</option>
-              <option value="ai-fast">vs Fast AI</option>
-              <option value="ai-random">vs Random AI</option>
+              <option value="ai-trained" selected>vs Computer</option>
+              <option value="ai-fast">vs Fast Computer</option>
+              <option value="ai-random">vs Random Computer</option>
               <option value="local-2p">2P Local</option>
             </select>
           </label>
@@ -113,7 +113,7 @@
           </label>
         </div>
 
-        <div id="elo-row-p2" class="resource-pill resource-opponent" aria-label="AI Elo rating">
+        <div id="elo-row-p2" class="resource-pill resource-opponent" aria-label="Computer Elo rating">
           <span class="resource-face" aria-hidden="true">
             <span class="resource-gloss"></span>
           </span>
@@ -126,7 +126,7 @@
             </svg>
           </span>
           <span class="resource-copy">
-            <span class="elo-tag">AI</span>
+            <span class="elo-tag">Computer</span>
             <strong id="elo-p2" class="elo-value text-stroke">1000</strong>
           </span>
         </div>
@@ -135,8 +135,8 @@
 
     <!-- 2. Battle VS. HUD + Tactile 3D Hex Board Arena -->
     <main class="stage">
-      <!-- Stylized VS Emblem (Centered between cards on mobile) -->
-      <div class="vs-badge text-stroke-lg" aria-hidden="true">
+      <!-- Stylized 3D VS Emblem (Centered between cards on mobile) -->
+      <div id="vs-badge" class="vs-badge text-stroke-lg" aria-hidden="true">
         <span class="vs-inner">VS</span>
       </div>
 
@@ -179,8 +179,9 @@
         <span id="turn-ribbon-p1" class="turn-ribbon text-stroke">YOUR TURN!</span>
       </aside>
 
-      <!-- Hero Tactile 3D Hex Board -->
+      <!-- Hero Tactile 3D Hex Board + Floating Turn Toast Banner -->
       <section class="board-hero" aria-label="Hex board">
+        <div id="turn-toast" class="turn-toast" aria-live="polite" hidden></div>
         <svg
           id="hex-board"
           class="hex-board"
@@ -190,7 +191,7 @@
         ></svg>
       </section>
 
-      <!-- Player 2 Clash Card (TRAINED AI — Electric Cyan/Blue) -->
+      <!-- Player 2 Clash Card (COMPUTER — Electric Cyan/Blue) -->
       <aside id="flank-p2" class="flank flank-p2 is-inactive" aria-label="Player 2 status">
         <span class="panel-rivet rv-tl" aria-hidden="true"></span>
         <span class="panel-rivet rv-tr" aria-hidden="true"></span>
@@ -210,7 +211,7 @@
 
         <div class="flank-head">
           <span class="swatch swatch-p2" aria-hidden="true"></span>
-          <span id="label-p2" class="flank-name text-stroke">Trained AI</span>
+          <span id="label-p2" class="flank-name text-stroke">Computer</span>
         </div>
 
         <div class="flank-score-wrap">
@@ -232,7 +233,6 @@
 
     <!-- 3. Floating Victory / Playback Banner + Unified Single-Row Thumb-Zone Dock -->
     <footer id="status-rail" class="status-rail" aria-label="Game phase and playback controls">
-      <!-- Floating Banner Slot (Never jams over buttons) -->
       <div class="floating-banner-slot">
         <!-- Auto-Fight Playback Strip -->
         <div id="rail-fight" class="banner-card banner-fight" hidden>
@@ -277,7 +277,6 @@
 
       <!-- Unified Single-Row Bottom Action Dock -->
       <div class="thumb-dock">
-        <!-- Left: Royal Blue RULES Button -->
         <button id="btn-rules" class="btn-juicy btn-royal btn-dock-side" type="button">
           <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
           <svg class="dock-btn-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
@@ -289,9 +288,7 @@
           <span id="rules-badge" class="notif-dot" aria-hidden="true"></span>
         </button>
 
-        <!-- Center: Phase-Adaptive Primary Slot -->
         <div class="dock-primary-slot">
-          <!-- Prep Progress Pill -->
           <div id="rail-prep" class="dock-status-pill">
             <span id="phase-label" class="rail-eyebrow text-stroke">Prep</span>
             <div class="progress-track" aria-hidden="true">
@@ -300,13 +297,11 @@
             <span id="phase-detail" class="rail-mono text-stroke">0 / 10</span>
           </div>
 
-          <!-- Auto-Fight Hex Progress Pill -->
           <div id="fight-dock-status" class="dock-status-pill dock-fight-pill" hidden>
             <span class="rail-eyebrow rail-eyebrow-battle text-stroke">Clash</span>
             <span id="fight-counter" class="rail-mono text-stroke">10 / 61</span>
           </div>
 
-          <!-- Massive Emerald Green Primary CTA (Shown on Match End) -->
           <button id="btn-play-again" class="btn-juicy btn-emerald btn-cta-idle btn-play-again" type="button" hidden>
             <span class="btn-face" aria-hidden="true">
               <span class="btn-gloss"></span>
@@ -316,7 +311,6 @@
           </button>
         </div>
 
-        <!-- Right: Warm Amber NEW GAME Button -->
         <button id="btn-new-game" class="btn-juicy btn-amber btn-dock-side" type="button">
           <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
           <svg class="dock-btn-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
@@ -331,15 +325,16 @@
     </footer>
   </div>
 
-  <!-- Wooden-Framed Parchment Rules Popup -->
+  <!-- AAA Clash-Style Dark-Slate & Gold "HOW TO PLAY" Rules Modal -->
   <div id="rules-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rules-title" hidden>
-    <div class="modal-wood-frame">
+    <div class="modal-slate-frame">
       <span class="modal-rivet mr-tl" aria-hidden="true"></span>
       <span class="modal-rivet mr-tr" aria-hidden="true"></span>
       <span class="modal-rivet mr-bl" aria-hidden="true"></span>
       <span class="modal-rivet mr-br" aria-hidden="true"></span>
 
-      <div class="modal-ribbon">
+      <!-- Raised Glossy Royal Blue Ribbon Header -->
+      <div class="modal-ribbon-royal">
         <span class="btn-face" aria-hidden="true">
           <span class="btn-gloss"></span>
           <span class="btn-shine"></span>
@@ -347,6 +342,7 @@
         <h2 id="rules-title" class="text-stroke-lg">How to Play</h2>
       </div>
 
+      <!-- Overlapping Fiery Red Close Button -->
       <button id="btn-close-rules" class="btn-juicy btn-red btn-modal-close" type="button" aria-label="Close rules">
         <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
         <svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" aria-hidden="true">
@@ -355,46 +351,70 @@
         </svg>
       </button>
 
-      <div class="modal-parchment">
-        <ol class="rules-list">
-          <li>
-            <span class="rule-num r-coral text-stroke">1</span>
-            <div class="rule-body">
-              <strong>Prep Phase</strong>
-              <p>Alternate dropping markers on any empty hex. Cluster stones to build a giant starter kingdom, or ambush right next to your rival!</p>
+      <!-- Recessed Dark-Blue Inner Cards & Visual Legend -->
+      <div class="modal-slate-body">
+        <div class="rules-cards">
+          <div class="rule-card">
+            <span class="rule-icon-box ri-coral" aria-hidden="true">
+              <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
+                <polygon points="14,2.5 24,8.2 24,19.8 14,25.5 4,19.8 4,8.2" fill="#FF794D" stroke="#14161F" stroke-width="2.4" stroke-linejoin="round"/>
+                <polygon points="14,8.2 18.2,14 14,19.8 9.8,14" fill="#FFF275" stroke="#14161F" stroke-width="1.6" stroke-linejoin="round"/>
+              </svg>
+            </span>
+            <div class="rule-card-copy">
+              <strong class="text-stroke">1. Place Markers</strong>
+              <p>Drop stones on any empty hex. Cluster for <em class="hl-gold">strength</em> or flank your rival.</p>
             </div>
-          </li>
-          <li>
-            <span class="rule-num r-aqua text-stroke">2</span>
-            <div class="rule-body">
-              <strong>Auto-Fight</strong>
-              <p>Once every marker is placed, territories expand automatically. Every round, each connected area makes one move into a random neighbor. Big areas dominate clashes; split areas expand faster!</p>
+          </div>
+
+          <div class="rule-card">
+            <span class="rule-icon-box ri-aqua" aria-hidden="true">
+              <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
+                <path d="M14 3L23.5 6.8V14.2C23.5 19.8 19.4 24.3 14 26.2C8.6 24.3 4.5 19.8 4.5 14.2V6.8L14 3Z" fill="#2AD0F5" stroke="#14161F" stroke-width="2.4" stroke-linejoin="round"/>
+                <polygon points="15.8,8.5 10.2,15.5 14,15.5 12.2,21 18,13.5 14.2,13.5" fill="#FFF275" stroke="#14161F" stroke-width="1.4" stroke-linejoin="round"/>
+              </svg>
+            </span>
+            <div class="rule-card-copy">
+              <strong class="text-stroke">2. Auto-Clash</strong>
+              <p>Every area expands once per round. Bigger area scores <em class="hl-emerald">+1 point</em> (ties favor attacker).</p>
             </div>
-          </li>
-          <li>
-            <span class="rule-num r-gold text-stroke">3</span>
-            <div class="rule-body">
-              <strong>Clashes</strong>
-              <p>Empty hexes join your territory. Hitting your rival sparks a clash — the larger area grabs <strong>+1 point</strong> (ties go to the attacker). Tiles never flip!</p>
+          </div>
+
+          <div class="rule-card">
+            <span class="rule-icon-box ri-gold" aria-hidden="true">
+              <svg viewBox="0 0 28 28" width="22" height="22" fill="none">
+                <path d="M4 20.5L6.5 9.5L11.5 14.5L14 7L16.5 14.5L21.5 9.5L24 20.5H4Z" fill="#FFC929" stroke="#14161F" stroke-width="2.2" stroke-linejoin="round"/>
+                <rect x="5" y="20.5" width="18" height="3.2" rx="1.4" fill="#E58E00" stroke="#14161F" stroke-width="1.8"/>
+              </svg>
+            </span>
+            <div class="rule-card-copy">
+              <strong class="text-stroke">3. Win &amp; Elo</strong>
+              <p>Fill the board — highest score wins! Beat Computer (<em class="hl-gold">1000 Elo</em>) for a <em class="hl-emerald">+100 pt</em> win bonus.</p>
             </div>
-          </li>
-          <li>
-            <span class="rule-num r-emerald text-stroke">4</span>
-            <div class="rule-body">
-              <strong>Endgame &amp; Trophies</strong>
-              <p>When the arena fills, highest score wins! Versus AI (always <strong>1000 Elo</strong>), each point is 1% of a chess game (K=20) plus a <strong>+100 point win bonus</strong>. Final rating changes appear at victory!</p>
-            </div>
-          </li>
-        </ol>
+          </div>
+        </div>
+
+        <!-- Compact Visual Legend -->
+        <div class="rules-legend" aria-label="Icon legend">
+          <div class="legend-item">
+            <span class="legend-pip" aria-hidden="true"></span>
+            <span>Markers Placed</span>
+          </div>
+          <span class="legend-sep" aria-hidden="true"></span>
+          <div class="legend-item">
+            <span class="legend-badge text-stroke" aria-hidden="true">18</span>
+            <span>Territory Size</span>
+          </div>
+        </div>
 
         <div class="modal-foot">
-          <span class="modal-keys"><kbd>Space</kbd> pause · <kbd>R</kbd> restart</span>
+          <span class="modal-keys"><kbd>Space</kbd> Pause · <kbd>R</kbd> Restart</span>
           <button id="btn-rules-got-it" class="btn-juicy btn-emerald btn-cta-idle btn-modal-ok" type="button">
             <span class="btn-face" aria-hidden="true">
               <span class="btn-gloss"></span>
               <span class="btn-shine"></span>
             </span>
-            <span class="btn-label text-stroke-lg">Let's Clash!</span>
+            <span class="btn-label text-stroke-lg">Got It!</span>
           </button>
         </div>
       </div>
@@ -404,6 +424,6 @@
   <!-- Dedicated Particle & Flying Star Overlay -->
   <div id="fx-overlay" class="fx-overlay" aria-hidden="true"></div>
 
-  <script type="module" src="./js/main.js?v=20261227-4"></script>
+  <script type="module" src="./js/main.js?v=20261227-6"></script>
 </body>
 </html>
