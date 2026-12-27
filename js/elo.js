@@ -2,6 +2,7 @@ export const DEFAULT_ELO = 1000;
 export const AI_ELO = 1000;
 export const ELO_K = 20;
 export const POINTS_PER_CHESS_GAME = 100;
+export const WIN_BONUS_POINTS = 100;
 export const ELO_STORAGE_KEY = 'hexclash.elo.v1';
 
 /**
@@ -14,6 +15,7 @@ export function expectedScore(playerElo, opponentElo = AI_ELO) {
 /**
  * Calculates the fractional chess-style Elo change for a completed game.
  * Each point scored is 1% of a K-factor chess win; each point lost is 1% of a chess loss.
+ * The winner also receives WIN_BONUS_POINTS (100 extra points, i.e., one full chess win/loss).
  */
 export function calculateEloChange({
   playerElo,
@@ -23,8 +25,10 @@ export function calculateEloChange({
   kFactor = ELO_K,
 }) {
   const expected = expectedScore(playerElo, opponentElo);
-  const winFraction = pointsScored / POINTS_PER_CHESS_GAME;
-  const lossFraction = pointsLost / POINTS_PER_CHESS_GAME;
+  const bonusScored = pointsScored > pointsLost ? WIN_BONUS_POINTS : 0;
+  const bonusLost = pointsLost > pointsScored ? WIN_BONUS_POINTS : 0;
+  const winFraction = (pointsScored + bonusScored) / POINTS_PER_CHESS_GAME;
+  const lossFraction = (pointsLost + bonusLost) / POINTS_PER_CHESS_GAME;
   const rawDelta =
     winFraction * kFactor * (1 - expected) +
     lossFraction * kFactor * (0 - expected);

@@ -6,6 +6,7 @@ import {
   DEFAULT_ELO,
   ELO_K,
   ELO_STORAGE_KEY,
+  WIN_BONUS_POINTS,
   calculateEloChange,
   expectedScore,
   formatElo,
@@ -42,10 +43,11 @@ test('expectedScore matches standard chess formula and symmetry', () => {
   approxEqual(expectedScore(850, 1275) + expectedScore(1275, 850), 1);
 });
 
-test('calculateEloChange matches K=20 full win, loss, and draw at multiple ratings', () => {
+test('calculateEloChange matches K=20 with 100-point winner bonus at multiple ratings', () => {
   assert.equal(DEFAULT_ELO, 1000);
   assert.equal(AI_ELO, 1000);
   assert.equal(ELO_K, 20);
+  assert.equal(WIN_BONUS_POINTS, 100);
 
   for (const playerElo of [800, 1000, 1200]) {
     const exp = expectedScore(playerElo, AI_ELO);
@@ -55,10 +57,10 @@ test('calculateEloChange matches K=20 full win, loss, and draw at multiple ratin
       pointsScored: 100,
       pointsLost: 0,
     });
-    approxEqual(win100.delta, 20 * (1 - exp));
-    approxEqual(win100.newElo, playerElo + 20 * (1 - exp));
+    approxEqual(win100.delta, 2 * 20 * (1 - exp));
+    approxEqual(win100.newElo, playerElo + 2 * 20 * (1 - exp));
     assert.equal(win100.previousElo, playerElo);
-    assert.equal(win100.winFraction, 1);
+    assert.equal(win100.winFraction, 2);
     assert.equal(win100.lossFraction, 0);
 
     const loss100 = calculateEloChange({
@@ -66,8 +68,10 @@ test('calculateEloChange matches K=20 full win, loss, and draw at multiple ratin
       pointsScored: 0,
       pointsLost: 100,
     });
-    approxEqual(loss100.delta, -20 * exp);
-    approxEqual(loss100.newElo, playerElo - 20 * exp);
+    approxEqual(loss100.delta, -2 * 20 * exp);
+    approxEqual(loss100.newElo, playerElo - 2 * 20 * exp);
+    assert.equal(loss100.winFraction, 0);
+    assert.equal(loss100.lossFraction, 2);
 
     const draw50 = calculateEloChange({
       playerElo,
@@ -76,25 +80,51 @@ test('calculateEloChange matches K=20 full win, loss, and draw at multiple ratin
     });
     approxEqual(draw50.delta, 20 * (0.5 - exp));
     approxEqual(draw50.newElo, playerElo + 20 * (0.5 - exp));
+    assert.equal(draw50.winFraction, 0.5);
+    assert.equal(draw50.lossFraction, 0.5);
   }
 });
 
-test('calculateEloChange handles fractional, zero, high-score, and floor-at-zero games', () => {
+test('calculateEloChange handles narrow wins/losses, fractional, zero, high-score, and floor-at-zero games', () => {
+  const narrowWin = calculateEloChange({
+    playerElo: 1000,
+    pointsScored: 51,
+    pointsLost: 50,
+  });
+  approxEqual(narrowWin.delta, 10.1);
+  approxEqual(narrowWin.newElo, 1010.1);
+
+  const narrowLoss = calculateEloChange({
+    playerElo: 1000,
+    pointsScored: 50,
+    pointsLost: 51,
+  });
+  approxEqual(narrowLoss.delta, -10.1);
+  approxEqual(narrowLoss.newElo, 989.9);
+
+  const oneNil = calculateEloChange({
+    playerElo: 1000,
+    pointsScored: 1,
+    pointsLost: 0,
+  });
+  approxEqual(oneNil.delta, 10.1);
+
   const fracEqual = calculateEloChange({
     playerElo: 1000,
     pointsScored: 35,
     pointsLost: 20,
   });
-  approxEqual(fracEqual.delta, 1.5);
-  approxEqual(fracEqual.newElo, 1001.5);
+  approxEqual(fracEqual.delta, 11.5);
+  approxEqual(fracEqual.newElo, 1011.5);
 
   const fracHigher = calculateEloChange({
     playerElo: 1200,
     pointsScored: 60,
     pointsLost: 40,
   });
-  assert.ok(fracHigher.delta < 0, `Expected negative delta for 60-40 at 1200 vs 1000, got ${fracHigher.delta}`);
-  approxEqual(fracHigher.delta, 20 * (0.6 - expectedScore(1200, 1000)));
+  const exp1200 = expectedScore(1200, 1000);
+  assert.ok(fracHigher.delta > 0, `Expected positive delta for 60-40 win at 1200 vs 1000, got ${fracHigher.delta}`);
+  approxEqual(fracHigher.delta, 20 * (1.6 * (1 - exp1200) - 0.4 * exp1200));
 
   const zeroGame = calculateEloChange({
     playerElo: 1000,
@@ -109,8 +139,8 @@ test('calculateEloChange handles fractional, zero, high-score, and floor-at-zero
     pointsScored: 150,
     pointsLost: 50,
   });
-  approxEqual(highScore.delta, 10);
-  approxEqual(highScore.newElo, 1010);
+  approxEqual(highScore.delta, 20);
+  approxEqual(highScore.newElo, 1020);
 
   const floorZero = calculateEloChange({
     playerElo: 2,
