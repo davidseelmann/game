@@ -270,6 +270,64 @@ button:focus-visible {
   color: var(--ink);
 }
 
+.flank-elo {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: -4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.flank-elo[hidden] {
+  display: none;
+}
+
+.flank-p2 .flank-elo {
+  justify-content: flex-end;
+}
+
+.elo-tag {
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-quiet);
+}
+
+.elo-value {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--brass);
+}
+
+.elo-delta,
+.verdict-elo {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.elo-delta[hidden],
+.verdict-elo[hidden],
+.rail-sep[hidden] {
+  display: none;
+}
+
+.is-gain {
+  color: #6ecf93;
+}
+
+.is-loss {
+  color: #eb7157;
+}
+
+.is-neutral {
+  color: var(--ink-muted);
+}
+
 .turn-rule {
   width: 100%;
   height: 1px;
@@ -702,12 +760,14 @@ button:focus-visible {
   position: relative;
   width: 100%;
   max-width: 448px;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
   background: var(--sheet-bg);
   border: 1px solid var(--rule-strong);
   border-radius: 10px;
   padding: 24px 26px 22px;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
-  overflow: hidden;
+  overflow-x: hidden;
 }
 
 .modal-top-rule {

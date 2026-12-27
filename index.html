@@ -67,6 +67,11 @@
           <span class="swatch swatch-p1" aria-hidden="true"></span>
           <span id="label-p1" class="flank-name">You</span>
         </div>
+        <div id="elo-row-p1" class="flank-elo" aria-label="Your Elo rating">
+          <span class="elo-tag">Elo</span>
+          <strong id="elo-p1" class="elo-value">1000</strong>
+          <span id="elo-delta-p1" class="elo-delta" hidden></span>
+        </div>
         <div class="turn-rule turn-rule-p1" aria-hidden="true"></div>
         <div id="score-p1" class="flank-score">0</div>
         <div class="flank-stats">
@@ -91,6 +96,10 @@
         <div class="flank-head">
           <span class="swatch swatch-p2" aria-hidden="true"></span>
           <span id="label-p2" class="flank-name">Trained AI</span>
+        </div>
+        <div id="elo-row-p2" class="flank-elo" aria-label="AI Elo rating">
+          <span class="elo-tag">Elo</span>
+          <strong id="elo-p2" class="elo-value">1000</strong>
         </div>
         <div class="turn-rule turn-rule-p2" aria-hidden="true"></div>
         <div id="score-p2" class="flank-score">0</div>
@@ -138,6 +147,8 @@
       <div id="rail-verdict" class="rail-view" hidden>
         <span id="verdict-swatch" class="verdict-swatch" aria-hidden="true"></span>
         <span id="verdict-title" class="verdict-title">You Win</span>
+        <span id="verdict-elo-sep" class="rail-sep" aria-hidden="true" hidden></span>
+        <span id="verdict-elo" class="verdict-elo" hidden></span>
         <span class="rail-sep" aria-hidden="true"></span>
         <span id="verdict-meta" class="rail-mono">0 clashes · 0 ticks</span>
         <button id="btn-play-again" class="btn-outline btn-brass" type="button">Play Again</button>
@@ -175,6 +186,10 @@
         <li>
           <strong>Endgame</strong>
           <p>Play continues until every hex is filled. Highest score wins.</p>
+        </li>
+        <li>
+          <strong>Elo Rating</strong>
+          <p>Against the AI, you start at <strong>1000 Elo</strong> and the AI is always <strong>1000 Elo</strong>. Every point scored counts as 1% of a chess win (K=20) and every point lost as 1% of a chess loss — a 100–0 score equals one full chess win. Only the final rating change is shown when the game ends.</p>
         </li>
       </ol>
 

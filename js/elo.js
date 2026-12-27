@@ -1,0 +1,110 @@
+export const DEFAULT_ELO = 1000;
+export const AI_ELO = 1000;
+export const ELO_K = 20;
+export const POINTS_PER_CHESS_GAME = 100;
+export const ELO_STORAGE_KEY = 'hexclash.elo.v1';
+
+/**
+ * Standard chess expected score for playerElo vs opponentElo.
+ */
+export function expectedScore(playerElo, opponentElo = AI_ELO) {
+  return 1 / (1 + 10 ** ((opponentElo - playerElo) / 400));
+}
+
+/**
+ * Calculates the fractional chess-style Elo change for a completed game.
+ * Each point scored is 1% of a K-factor chess win; each point lost is 1% of a chess loss.
+ */
+export function calculateEloChange({
+  playerElo,
+  pointsScored,
+  pointsLost,
+  opponentElo = AI_ELO,
+  kFactor = ELO_K,
+}) {
+  const expected = expectedScore(playerElo, opponentElo);
+  const winFraction = pointsScored / POINTS_PER_CHESS_GAME;
+  const lossFraction = pointsLost / POINTS_PER_CHESS_GAME;
+  const rawDelta =
+    winFraction * kFactor * (1 - expected) +
+    lossFraction * kFactor * (0 - expected);
+  const newElo = Math.max(0, playerElo + rawDelta);
+  const delta = newElo - playerElo;
+
+  return {
+    previousElo: playerElo,
+    newElo,
+    delta,
+    expected,
+    winFraction,
+    lossFraction,
+  };
+}
+
+/**
+ * Formats an Elo rating to an integer when whole, otherwise 1 decimal place.
+ */
+export function formatElo(elo) {
+  const rounded = Math.round(elo * 10) / 10;
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+  return Number.isInteger(normalized) ? String(normalized) : normalized.toFixed(1);
+}
+
+/**
+ * Formats an Elo delta with an explicit sign and 1 decimal place (or '0.0').
+ */
+export function formatEloDelta(delta) {
+  const rounded = Math.round(delta * 10) / 10;
+  if (rounded > 0) return `+${rounded.toFixed(1)}`;
+  if (rounded < 0) return rounded.toFixed(1);
+  return '0.0';
+}
+
+/**
+ * Returns the CSS semantic class for an Elo delta.
+ */
+export function getDeltaSignClass(delta) {
+  const rounded = Math.round(delta * 10) / 10;
+  if (rounded > 0) return 'is-gain';
+  if (rounded < 0) return 'is-loss';
+  return 'is-neutral';
+}
+
+/**
+ * Loads the persisted player Elo rating, falling back to DEFAULT_ELO.
+ */
+export function loadPlayerElo(storage = globalThis.localStorage) {
+  try {
+    if (!storage || typeof storage.getItem !== 'function') {
+      return DEFAULT_ELO;
+    }
+    const raw = storage.getItem(ELO_STORAGE_KEY);
+    if (!raw) return DEFAULT_ELO;
+    const parsed = JSON.parse(raw);
+    const rating = parsed?.rating;
+    if (typeof rating !== 'number' || !Number.isFinite(rating) || rating < 0) {
+      return DEFAULT_ELO;
+    }
+    return rating;
+  } catch {
+    return DEFAULT_ELO;
+  }
+}
+
+/**
+ * Persists the player Elo rating at full floating-point precision.
+ */
+export function savePlayerElo(rating, storage = globalThis.localStorage) {
+  try {
+    if (!storage || typeof storage.setItem !== 'function') {
+      return false;
+    }
+    if (typeof rating !== 'number' || !Number.isFinite(rating) || rating < 0) {
+      return false;
+    }
+    storage.setItem(ELO_STORAGE_KEY, JSON.stringify({ rating }));
+    return true;
+  } catch {
+    return false;
+  }
+}

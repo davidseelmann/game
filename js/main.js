@@ -7,6 +7,15 @@ import {
   stepTick,
 } from './engine.js';
 import { chooseAIMove } from './ai.js';
+import {
+  AI_ELO,
+  calculateEloChange,
+  formatElo,
+  formatEloDelta,
+  getDeltaSignClass,
+  loadPlayerElo,
+  savePlayerElo,
+} from './elo.js';
 import { BoardRenderer } from './renderer.js';
 
 const SPEED_MS = {
@@ -28,6 +37,11 @@ const dom = {
   flankP2: document.getElementById('flank-p2'),
   labelP1: document.getElementById('label-p1'),
   labelP2: document.getElementById('label-p2'),
+  eloRowP1: document.getElementById('elo-row-p1'),
+  eloP1: document.getElementById('elo-p1'),
+  eloDeltaP1: document.getElementById('elo-delta-p1'),
+  eloRowP2: document.getElementById('elo-row-p2'),
+  eloP2: document.getElementById('elo-p2'),
   scoreP1: document.getElementById('score-p1'),
   scoreP2: document.getElementById('score-p2'),
   hexesP1: document.getElementById('hexes-p1'),
@@ -55,6 +69,8 @@ const dom = {
   railVerdict: document.getElementById('rail-verdict'),
   verdictSwatch: document.getElementById('verdict-swatch'),
   verdictTitle: document.getElementById('verdict-title'),
+  verdictEloSep: document.getElementById('verdict-elo-sep'),
+  verdictElo: document.getElementById('verdict-elo'),
   verdictMeta: document.getElementById('verdict-meta'),
   btnPlayAgain: document.getElementById('btn-play-again'),
 
@@ -72,6 +88,8 @@ let isPaused = false;
 let isAIThinking = false;
 let tickTimer = null;
 let aiTimer = null;
+let playerElo = loadPlayerElo();
+let lastEloChange = null;
 
 const renderer = new BoardRenderer(dom.hexBoard, {
   onHexClick: handleHexClick,
@@ -109,6 +127,7 @@ function startNewGame() {
   clearTimers();
   isPaused = false;
   isAIThinking = false;
+  lastEloChange = null;
 
   state = createGame({
     preset: dom.selectSize.value,
@@ -117,6 +136,20 @@ function startNewGame() {
 
   renderer.initBoard(state);
   syncUI();
+}
+
+function applyFinalEloIfNeeded() {
+  if (!state || state.phase !== 'finished' || !isAIMode() || lastEloChange !== null) {
+    return;
+  }
+  lastEloChange = calculateEloChange({
+    playerElo,
+    pointsScored: state.scores[1],
+    pointsLost: state.scores[2],
+    opponentElo: AI_ELO,
+  });
+  playerElo = lastEloChange.newElo;
+  savePlayerElo(playerElo);
 }
 
 function handleHexClick(key) {
@@ -215,9 +248,12 @@ function renderPips(container, placed, total) {
 }
 
 function syncUI() {
+  applyFinalEloIfNeeded();
+
   const names = getPlayerNames();
   const areasInfo = computeAreas(state);
   const ownedCounts = countOwnedHexes(state);
+  const aiMode = isAIMode();
 
   dom.labelP1.textContent = names[1];
   dom.labelP2.textContent = names[2];
@@ -242,6 +278,35 @@ function syncUI() {
   const isPrep = state.phase === 'prep';
   const isFighting = state.phase === 'fighting';
   const isFinished = state.phase === 'finished';
+
+  if (aiMode) {
+    dom.eloRowP1.hidden = false;
+    dom.eloRowP2.hidden = false;
+    dom.eloP1.textContent = formatElo(playerElo);
+    dom.eloP2.textContent = formatElo(AI_ELO);
+
+    if (isFinished && lastEloChange) {
+      const deltaText = formatEloDelta(lastEloChange.delta);
+      const signClass = getDeltaSignClass(lastEloChange.delta);
+      dom.eloDeltaP1.hidden = false;
+      dom.eloDeltaP1.textContent = deltaText;
+      dom.eloDeltaP1.className = `elo-delta ${signClass}`;
+      dom.verdictEloSep.hidden = false;
+      dom.verdictElo.hidden = false;
+      dom.verdictElo.textContent = `${deltaText} Elo`;
+      dom.verdictElo.className = `verdict-elo ${signClass}`;
+    } else {
+      dom.eloDeltaP1.hidden = true;
+      dom.verdictEloSep.hidden = true;
+      dom.verdictElo.hidden = true;
+    }
+  } else {
+    dom.eloRowP1.hidden = true;
+    dom.eloRowP2.hidden = true;
+    dom.eloDeltaP1.hidden = true;
+    dom.verdictEloSep.hidden = true;
+    dom.verdictElo.hidden = true;
+  }
 
   dom.railPrep.hidden = !isPrep;
   dom.railFight.hidden = !isFighting;
@@ -275,7 +340,7 @@ function syncUI() {
     dom.verdictMeta.textContent = `${state.stats.clashes} clashes · ${state.round} rounds · ${state.stats.tieWins[1]}/${state.stats.tieWins[2]} ties`;
   }
 
-  const interactive = isPrep && !isAIThinking && (!isAIMode() || state.currentPlayer === 1);
+  const interactive = isPrep && !isAIThinking && (!aiMode || state.currentPlayer === 1);
   renderer.render(state, areasInfo, { interactive });
 }
 
