@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HexClash — 1v1 Hex Territory Auto-Battler</title>
+  <title>HexClash</title>
   <link
     rel="icon"
     type="image/svg+xml"
-    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Cpolygon points='14,1.5 25,7.8 25,20.2 14,26.5 3,20.2 3,7.8' fill='%231C1B19'/%3E%3Ccircle cx='10.2' cy='14' r='4.2' fill='%23D84A34'/%3E%3Ccircle cx='17.8' cy='14' r='4.2' fill='%231A7585' stroke='%23FBF9F4' stroke-width='1.3'/%3E%3C/svg%3E"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,2 28.5,9.2 28.5,22.8 16,30 3.5,22.8 3.5,9.2' fill='%23161917' stroke='%23C8A86B' stroke-width='1.5'/%3E%3Cpolygon points='16,6.5 23.5,11 23.5,21 16,25.5 16,16' fill='%232BA48F'/%3E%3Cpolygon points='16,6.5 16,16 16,25.5 8.5,21 8.5,11' fill='%23DA4E30'/%3E%3C/svg%3E"
   />
   <meta
     name="description"
-    content="HexClash is a minimalist 1v1 hex territory game. Place markers anywhere on the board, then watch connected territories expand and clash automatically until the board fills."
+    content="HexClash is a minimalist 1v1 hex territory auto-battler. Place markers anywhere, then watch connected ceramic territories expand and clash until the board fills."
   />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@500;600&display=swap"
     rel="stylesheet"
   />
   <link rel="stylesheet" href="./styles.css" />
@@ -25,23 +25,19 @@
   <div class="app-shell">
     <header class="topbar" aria-label="Game header">
       <div class="brand">
-        <div class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 28 28" width="26" height="26" fill="none">
-            <polygon points="14,1.5 25,7.8 25,20.2 14,26.5 3,20.2 3,7.8" fill="#1C1B19" />
-            <circle cx="10.2" cy="14" r="4.2" fill="#D84A34" />
-            <circle cx="17.8" cy="14" r="4.2" fill="#1A7585" stroke="#FBF9F4" stroke-width="1.3" />
-          </svg>
-        </div>
-        <div class="brand-text">
-          <h1>HexClash</h1>
-          <span class="brand-sub">1v1 Hex Auto-Battler</span>
-        </div>
+        <svg class="brand-emblem" viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">
+          <polygon points="16,2 28.5,9.2 28.5,22.8 16,30 3.5,22.8 3.5,9.2" fill="#181B19" stroke="#C8A86B" stroke-width="1.35" stroke-opacity="0.7" />
+          <polygon points="16,7.5 16,24.5 8.8,20.2 8.8,11.8" fill="#DA4E30" />
+          <polygon points="16,7.5 23.2,11.8 23.2,20.2 16,24.5" fill="#2BA48F" />
+          <rect x="14.4" y="14.4" width="3.2" height="3.2" transform="rotate(45 16 16)" fill="#F1ECE2" />
+        </svg>
+        <h1 class="wordmark">HexClash</h1>
       </div>
 
-      <div class="topbar-controls">
-        <label class="control-select" for="select-mode">
-          <span class="sr-only">Opponent mode</span>
-          <select id="select-mode" aria-label="Opponent mode">
+      <nav class="topbar-controls" aria-label="Game controls">
+        <label class="ctrl-select" for="select-mode">
+          <span class="sr-only">Opponent</span>
+          <select id="select-mode" aria-label="Opponent">
             <option value="ai-trained" selected>vs Trained AI</option>
             <option value="ai-fast">vs Fast AI</option>
             <option value="ai-random">vs Random AI</option>
@@ -49,196 +45,142 @@
           </select>
         </label>
 
-        <label class="control-select" for="select-size">
+        <label class="ctrl-select" for="select-size">
           <span class="sr-only">Board size</span>
           <select id="select-size" aria-label="Board size">
-            <option value="small">Small (37)</option>
-            <option value="standard" selected>Standard (61)</option>
-            <option value="large">Large (91)</option>
+            <option value="small">37 hex</option>
+            <option value="standard" selected>61 hex</option>
+            <option value="large">91 hex</option>
           </select>
         </label>
 
-        <button id="btn-rules" class="btn btn-ghost" type="button">Rules</button>
-        <button id="btn-new-game" class="btn btn-primary" type="button">New Game</button>
-      </div>
+        <span class="ctrl-sep" aria-hidden="true"></span>
+
+        <button id="btn-rules" class="btn-text" type="button">Rules</button>
+        <button id="btn-new-game" class="btn-outline" type="button">New Game</button>
+      </nav>
     </header>
 
-    <main class="game-layout">
-      <section class="score-strip" aria-label="Scores and phase status">
-        <article id="card-p1" class="player-card player-p1 is-active" aria-live="polite">
-          <div class="player-header">
-            <span class="player-swatch swatch-p1" aria-hidden="true"></span>
-            <span id="label-p1" class="player-name">You</span>
-            <span id="turn-badge-p1" class="turn-tag">Your turn</span>
-          </div>
-          <div class="player-score-row">
-            <span id="score-p1" class="player-score">0</span>
-            <span class="score-unit">pts</span>
-          </div>
-          <div class="player-meta">
-            <span><strong id="hexes-p1">0</strong> hex</span>
-            <span class="meta-dot" aria-hidden="true">·</span>
-            <span>max <strong id="max-area-p1">0</strong></span>
-            <span class="meta-dot" aria-hidden="true">·</span>
-            <span id="pips-p1" class="pip-row" aria-label="Markers placed"></span>
-          </div>
-        </article>
-
-        <div class="phase-center" aria-live="polite">
-          <span id="phase-label" class="phase-label">Prep Phase</span>
-          <div id="phase-detail" class="phase-detail">Place 5 markers each</div>
-          <div class="progress-track" aria-hidden="true">
-            <div id="progress-fill" class="progress-fill"></div>
-          </div>
-          <div id="phase-meta" class="phase-meta">No adjacent placements</div>
+    <main class="stage">
+      <aside id="flank-p1" class="flank flank-p1 is-active" aria-label="Player 1 status">
+        <div class="flank-head">
+          <span class="swatch swatch-p1" aria-hidden="true"></span>
+          <span id="label-p1" class="flank-name">You</span>
         </div>
+        <div class="turn-rule turn-rule-p1" aria-hidden="true"></div>
+        <div id="score-p1" class="flank-score">0</div>
+        <div class="flank-stats">
+          <span class="stat-pair"><strong id="hexes-p1">0</strong><span>tiles</span></span>
+          <span class="stat-sep" aria-hidden="true"></span>
+          <span class="stat-pair"><strong id="max-area-p1">0</strong><span>max</span></span>
+        </div>
+        <div id="pips-p1" class="pip-row" aria-label="Player 1 markers placed"></div>
+      </aside>
 
-        <article id="card-p2" class="player-card player-p2" aria-live="polite">
-          <div class="player-header">
-            <span class="player-swatch swatch-p2" aria-hidden="true"></span>
-            <span id="label-p2" class="player-name">Trained AI</span>
-            <span id="turn-badge-p2" class="turn-tag">Thinking</span>
-          </div>
-          <div class="player-score-row">
-            <span id="score-p2" class="player-score">0</span>
-            <span class="score-unit">pts</span>
-          </div>
-          <div class="player-meta">
-            <span><strong id="hexes-p2">0</strong> hex</span>
-            <span class="meta-dot" aria-hidden="true">·</span>
-            <span>max <strong id="max-area-p2">0</strong></span>
-            <span class="meta-dot" aria-hidden="true">·</span>
-            <span id="pips-p2" class="pip-row" aria-label="Markers placed"></span>
-          </div>
-        </article>
+      <section class="board-hero" aria-label="Hex board">
+        <svg
+          id="hex-board"
+          class="hex-board"
+          role="img"
+          aria-label="HexClash game board"
+          xmlns="http://www.w3.org/2000/svg"
+        ></svg>
       </section>
 
-      <section class="board-stage" aria-label="Game board">
-        <div class="board-surface">
-          <svg
-            id="hex-board"
-            class="hex-board"
-            role="img"
-            aria-label="HexClash game board"
-            xmlns="http://www.w3.org/2000/svg"
-          ></svg>
+      <aside id="flank-p2" class="flank flank-p2" aria-label="Player 2 status">
+        <div class="flank-head">
+          <span class="swatch swatch-p2" aria-hidden="true"></span>
+          <span id="label-p2" class="flank-name">Trained AI</span>
         </div>
-
-        <div id="event-ticker" class="event-ticker" role="status" aria-live="polite">
-          <span id="ticker-dot" class="ticker-dot" aria-hidden="true"></span>
-          <span id="ticker-text">Select an open hex to place your first marker.</span>
-          <span id="ticker-badge" class="ticker-badge" hidden></span>
+        <div class="turn-rule turn-rule-p2" aria-hidden="true"></div>
+        <div id="score-p2" class="flank-score">0</div>
+        <div class="flank-stats">
+          <span class="stat-pair"><strong id="hexes-p2">0</strong><span>tiles</span></span>
+          <span class="stat-sep" aria-hidden="true"></span>
+          <span class="stat-pair"><strong id="max-area-p2">0</strong><span>max</span></span>
         </div>
-
-        <div id="playback-controls" class="playback-bar is-inactive" aria-label="Auto-fight playback controls">
-          <button id="btn-play-pause" class="btn btn-control" type="button" disabled>
-            <span id="play-pause-icon" aria-hidden="true">⏸</span>
-            <span id="play-pause-label">Pause</span>
-          </button>
-
-          <div class="speed-group" role="group" aria-label="Playback speed">
-            <button class="btn-speed is-selected" type="button" data-speed="1" id="speed-1x" disabled>1x</button>
-            <button class="btn-speed" type="button" data-speed="2" id="speed-2x" disabled>2x</button>
-            <button class="btn-speed" type="button" data-speed="4" id="speed-4x" disabled>4x</button>
-            <button class="btn-speed" type="button" data-speed="8" id="speed-8x" disabled>8x</button>
-          </div>
-
-          <button id="btn-skip" class="btn btn-control" type="button" disabled>Skip to End</button>
-        </div>
-      </section>
+        <div id="pips-p2" class="pip-row" aria-label="Player 2 markers placed"></div>
+      </aside>
     </main>
 
-    <footer class="footer-note">
-      <span><kbd>Space</kbd> Pause / Resume</span>
-      <span class="meta-dot" aria-hidden="true">·</span>
-      <span><kbd>R</kbd> New Game</span>
+    <footer id="status-rail" class="status-rail" aria-label="Game phase and playback controls">
+      <div id="rail-prep" class="rail-view">
+        <span id="phase-label" class="rail-eyebrow">Prep</span>
+        <span id="phase-detail" class="rail-mono">0 / 10 placed</span>
+        <div class="progress-track" aria-hidden="true">
+          <div id="progress-fill" class="progress-fill"></div>
+        </div>
+        <span class="rail-hint">Place anywhere</span>
+      </div>
+
+      <div id="rail-fight" class="rail-view" hidden>
+        <button id="btn-play-pause" class="btn-rail" type="button" aria-label="Pause auto-fight">
+          <svg id="play-pause-svg" viewBox="0 0 14 14" width="12" height="12" fill="currentColor" aria-hidden="true">
+            <rect x="2.5" y="2" width="3" height="10" rx="0.8" />
+            <rect x="8.5" y="2" width="3" height="10" rx="0.8" />
+          </svg>
+          <span id="play-pause-label">Pause</span>
+        </button>
+
+        <div class="speed-group" role="group" aria-label="Playback speed">
+          <button class="btn-speed is-selected" type="button" data-speed="1" id="speed-1x">1×</button>
+          <button class="btn-speed" type="button" data-speed="2" id="speed-2x">2×</button>
+          <button class="btn-speed" type="button" data-speed="4" id="speed-4x">4×</button>
+          <button class="btn-speed" type="button" data-speed="8" id="speed-8x">8×</button>
+        </div>
+
+        <button id="btn-skip" class="btn-rail" type="button">Skip</button>
+
+        <span class="rail-sep" aria-hidden="true"></span>
+        <span id="fight-counter" class="rail-mono">10 / 61</span>
+      </div>
+
+      <div id="rail-verdict" class="rail-view" hidden>
+        <span id="verdict-swatch" class="verdict-swatch" aria-hidden="true"></span>
+        <span id="verdict-title" class="verdict-title">You Win</span>
+        <span class="rail-sep" aria-hidden="true"></span>
+        <span id="verdict-meta" class="rail-mono">0 clashes · 0 ticks</span>
+        <button id="btn-play-again" class="btn-outline btn-brass" type="button">Play Again</button>
+      </div>
     </footer>
   </div>
 
-  <!-- End of game result modal -->
-  <div id="result-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
-    <div class="modal-card">
-      <div id="result-accent" class="result-accent"></div>
-      <div class="modal-header">
-        <p id="result-eyebrow" class="modal-eyebrow">Board Complete</p>
-        <h2 id="result-title">You Win</h2>
-      </div>
-
-      <div class="result-scoreboard">
-        <div class="result-team result-p1">
-          <span id="result-name-p1" class="result-name">You</span>
-          <span id="result-score-p1" class="result-score">0</span>
-        </div>
-        <div class="result-vs">vs</div>
-        <div class="result-team result-p2">
-          <span id="result-name-p2" class="result-name">Trained AI</span>
-          <span id="result-score-p2" class="result-score">0</span>
-        </div>
-      </div>
-
-      <dl class="result-stats">
-        <div class="stat-item">
-          <dt>Total Clashes</dt>
-          <dd id="stat-clashes">0</dd>
-        </div>
-        <div class="stat-item">
-          <dt>Ticks Played</dt>
-          <dd id="stat-ticks">0</dd>
-        </div>
-        <div class="stat-item">
-          <dt id="stat-ties-p1-label">Your Tie Wins</dt>
-          <dd id="stat-ties-p1">0</dd>
-        </div>
-        <div class="stat-item">
-          <dt id="stat-ties-p2-label">AI Tie Wins</dt>
-          <dd id="stat-ties-p2">0</dd>
-        </div>
-        <div class="stat-item">
-          <dt>Territories</dt>
-          <dd id="stat-areas">0 / 0</dd>
-        </div>
-        <div class="stat-item">
-          <dt>Hexes Owned</dt>
-          <dd id="stat-hexes">0 / 0</dd>
-        </div>
-      </dl>
-
-      <div class="modal-actions">
-        <button id="btn-inspect-board" class="btn btn-ghost" type="button">Inspect Board</button>
-        <button id="btn-play-again" class="btn btn-primary" type="button">Play Again</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Rules modal -->
+  <!-- Rules dialog (opened only on user click) -->
   <div id="rules-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rules-title" hidden>
-    <div class="modal-card modal-card-narrow">
-      <div class="modal-header modal-header-row">
+    <div class="modal-sheet">
+      <div class="modal-top-rule" aria-hidden="true"></div>
+      <div class="modal-head">
         <h2 id="rules-title">How to Play</h2>
-        <button id="btn-close-rules" class="btn-icon" type="button" aria-label="Close rules">✕</button>
+        <button id="btn-close-rules" class="btn-icon" type="button" aria-label="Close rules">
+          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <line x1="3.5" y1="3.5" x2="12.5" y2="12.5" />
+            <line x1="12.5" y1="3.5" x2="3.5" y2="12.5" />
+          </svg>
+        </button>
       </div>
 
       <ol class="rules-list">
         <li>
-          <strong>Prep Phase</strong>
-          <p>Take turns placing markers on any empty hex. There is no adjacency restriction — you can place directly next to existing markers of either color to cluster your own area or contest your opponent's.</p>
+          <strong>Prep</strong>
+          <p>Alternate placing markers on any empty hex. There is no adjacency restriction — cluster your own stones to start larger, or play directly beside your opponent.</p>
         </li>
         <li>
           <strong>Auto-Fight</strong>
-          <p>Once both players place all markers, the game runs automatically. Each tick, a random marker expands into a random neighboring hex.</p>
+          <p>Once all markers are placed, expansion runs automatically. Each tick, a random marker reaches into a random neighboring hex.</p>
         </li>
         <li>
-          <strong>Connected Areas &amp; Clashes</strong>
-          <p>Adjacent hexes of the same color link into connected areas. Expanding onto an empty hex claims it; expanding onto your own color does nothing. Expanding onto an opponent's hex triggers a clash — the larger connected area wins <strong>+1 point</strong>, with ties going to the attacker. Tiles do not flip.</p>
+          <strong>Clashes</strong>
+          <p>Empty neighbors are claimed and merge adjacent same-color tiles into connected areas. Reaching into your own color does nothing. Reaching into an opponent triggers a clash along the shared edge — the larger area earns <strong>+1 point</strong>, with ties going to the attacker. Tiles never flip.</p>
         </li>
         <li>
-          <strong>Winning</strong>
-          <p>Auto-fight continues until every hex on the board is occupied. The player with the most points wins.</p>
+          <strong>Endgame</strong>
+          <p>Play continues until every hex is filled. Highest score wins.</p>
         </li>
       </ol>
 
-      <div class="modal-actions">
-        <button id="btn-rules-got-it" class="btn btn-primary" type="button">Got it</button>
+      <div class="modal-foot">
+        <span class="modal-keys"><kbd>Space</kbd> pause · <kbd>R</kbd> restart</span>
+        <button id="btn-rules-got-it" class="btn-outline btn-brass" type="button">Close</button>
       </div>
     </div>
   </div>

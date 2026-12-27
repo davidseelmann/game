@@ -12,21 +12,39 @@ function el(tag, attrs = {}) {
 }
 
 const HEX_SIZE_BY_RADIUS = {
-  3: 44,
-  4: 35,
-  5: 29,
+  3: 46,
+  4: 36,
+  5: 30,
 };
+
+function flatTopHexPoints(cx, cy, size) {
+  const pts = [];
+  for (let i = 0; i < 6; i++) {
+    const angle = (Math.PI / 180) * (60 * i);
+    pts.push(`${(cx + size * Math.cos(angle)).toFixed(2)},${(cy + size * Math.sin(angle)).toFixed(2)}`);
+  }
+  return pts.join(' ');
+}
+
+function diamondPoints(cx, cy, r) {
+  return `${cx.toFixed(2)},${(cy - r).toFixed(2)} ${(cx + r).toFixed(2)},${cy.toFixed(2)} ${cx.toFixed(2)},${(cy + r).toFixed(2)} ${(cx - r).toFixed(2)},${cy.toFixed(2)}`;
+}
 
 export class BoardRenderer {
   constructor(svg, { onHexClick } = {}) {
     this.svg = svg;
     this.onHexClick = onHexClick;
-    this.hexSize = 35;
+    this.hexSize = 36;
+    this.drawSize = 33.8;
     this.positions = new Map();
     this.tileNodes = new Map();
-    this.lastFreshKey = null;
+    this.currentRadius = null;
+
+    this.svg.innerHTML = '';
+    this.svg.appendChild(this._buildDefs());
 
     this.layers = {
+      tray: el('g', { id: 'layer-tray' }),
       grid: el('g', { id: 'layer-grid' }),
       links: el('g', { id: 'layer-links' }),
       stones: el('g', { id: 'layer-stones' }),
@@ -34,33 +52,85 @@ export class BoardRenderer {
       fx: el('g', { id: 'layer-fx' }),
     };
 
-    this.svg.innerHTML = '';
     this.svg.append(
+      this.layers.tray,
       this.layers.grid,
       this.layers.links,
       this.layers.stones,
       this.layers.labels,
       this.layers.fx
     );
+  }
 
-    this.currentRadius = null;
+  _buildDefs() {
+    const defs = el('defs');
+
+    const mkGrad = (id, x1, y1, x2, y2, stops, userSpace = false) => {
+      const attrs = { id, x1, y1, x2, y2 };
+      if (userSpace) attrs.gradientUnits = 'userSpaceOnUse';
+      const g = el('linearGradient', attrs);
+      for (const [offset, color] of stops) {
+        g.appendChild(el('stop', { offset, 'stop-color': color }));
+      }
+      return g;
+    };
+
+    defs.append(
+      mkGrad('grad-tray', '0%', '0%', '100%', '100%', [
+        ['0%', '#1E2220'],
+        ['100%', '#141715'],
+      ]),
+      mkGrad('grad-empty', '0%', '0%', '0%', '100%', [
+        ['0%', '#262B28'],
+        ['100%', '#1F2421'],
+      ]),
+      mkGrad('grad-p1', '-260', '-260', '260', '260', [
+        ['0%', '#EE6747'],
+        ['100%', '#C2391E'],
+      ], true),
+      mkGrad('grad-p2', '-260', '-260', '260', '260', [
+        ['0%', '#3AC3AA'],
+        ['100%', '#1C8774'],
+      ], true)
+    );
+
+    const filter = el('filter', {
+      id: 'tray-shadow',
+      x: '-12%',
+      y: '-12%',
+      width: '124%',
+      height: '128%',
+    });
+    filter.appendChild(
+      el('feDropShadow', {
+        dx: '0',
+        dy: '14',
+        stdDeviation: '18',
+        'flood-color': '#000000',
+        'flood-opacity': '0.45',
+      })
+    );
+    defs.appendChild(filter);
+
+    return defs;
   }
 
   initBoard(state) {
     this.currentRadius = state.radius;
-    this.hexSize = HEX_SIZE_BY_RADIUS[state.radius] || 34;
-    const drawSize = this.hexSize * 0.94;
+    this.hexSize = HEX_SIZE_BY_RADIUS[state.radius] || 35;
+    const drawSize = this.hexSize * 0.945;
     this.drawSize = drawSize;
     this.positions.clear();
     this.tileNodes.clear();
-    this.lastFreshKey = null;
 
+    this.layers.tray.innerHTML = '';
     this.layers.grid.innerHTML = '';
     this.layers.links.innerHTML = '';
     this.layers.stones.innerHTML = '';
     this.layers.labels.innerHTML = '';
     this.layers.fx.innerHTML = '';
 
+    // Compute exact board bounds for outer carved hexagonal plinth
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
@@ -76,12 +146,38 @@ export class BoardRenderer {
       maxY = Math.max(maxY, pos.y + this.hexSize);
     }
 
-    const pad = 26;
-    const vbX = minX - pad;
-    const vbY = minY - pad;
-    const vbW = maxX - minX + pad * 2;
-    const vbH = maxY - minY + pad * 2;
-    this.svg.setAttribute('viewBox', `${vbX.toFixed(1)} ${vbY.toFixed(1)} ${vbW.toFixed(1)} ${vbH.toFixed(1)}`);
+    // Match userSpaceOnUse glaze gradients to actual board dimensions
+    for (const id of ['grad-p1', 'grad-p2']) {
+      const grad = this.svg.querySelector(`#${id}`);
+      if (grad) {
+        grad.setAttribute('x1', minX.toFixed(1));
+        grad.setAttribute('y1', minY.toFixed(1));
+        grad.setAttribute('x2', maxX.toFixed(1));
+        grad.setAttribute('y2', maxY.toFixed(1));
+      }
+    }
+
+    // Regular pointy-top board fits cleanly inside a flat-top outer hexagonal plinth
+    const trayRadius = maxX + this.hexSize * 0.72;
+    const trayPad = trayRadius * 0.08;
+    const vbHalfW = trayRadius + trayPad;
+    const vbHalfH = trayRadius * (SQRT3 / 2) + trayPad;
+    this.svg.setAttribute(
+      'viewBox',
+      `${(-vbHalfW).toFixed(1)} ${(-vbHalfH).toFixed(1)} ${(vbHalfW * 2).toFixed(1)} ${(vbHalfH * 2).toFixed(1)}`
+    );
+
+    this.layers.tray.append(
+      el('polygon', {
+        class: 'tray-outer',
+        points: flatTopHexPoints(0, 0, trayRadius),
+        filter: 'url(#tray-shadow)',
+      }),
+      el('polygon', {
+        class: 'tray-inner',
+        points: flatTopHexPoints(0, 0, trayRadius - 8),
+      })
+    );
 
     for (const c of state.coords) {
       const pos = this.positions.get(c.key);
@@ -98,12 +194,10 @@ export class BoardRenderer {
         points: hexPolygonPoints(pos.x, pos.y, drawSize),
       });
 
-      const preview = el('circle', {
+      const preview = el('polygon', {
         class: 'preview-stone',
-        cx: pos.x.toFixed(2),
-        cy: pos.y.toFixed(2),
-        r: (drawSize * 0.34).toFixed(2),
-        fill: '#D84A34',
+        points: diamondPoints(pos.x, pos.y, drawSize * 0.24),
+        fill: '#EC6242',
       });
 
       group.append(poly, preview);
@@ -118,14 +212,14 @@ export class BoardRenderer {
     }
   }
 
-  render(state, areasInfo, { freshKey = null, interactive = false } = {}) {
+  render(state, areasInfo, { interactive = false } = {}) {
     if (this.currentRadius !== state.radius) {
       this.initBoard(state);
     }
 
-    const previewColor = state.currentPlayer === 1 ? '#D84A34' : '#1A7585';
+    const previewColor = state.currentPlayer === 1 ? '#EC6242' : '#39C0A8';
 
-    // 1. Update grid tiles
+    // 1. Update hex tiles (pure color/opacity transitions, zero scale shake)
     for (const [key, owner] of state.cells.entries()) {
       const node = this.tileNodes.get(key);
       if (!node) continue;
@@ -135,15 +229,6 @@ export class BoardRenderer {
       node.group.classList.toggle('is-p1', owner === 1);
       node.group.classList.toggle('is-p2', owner === 2);
       node.group.classList.toggle('is-legal', isLegal);
-
-      if (freshKey && key === freshKey) {
-        node.group.classList.remove('is-fresh');
-        // Force reflow for replayable pop animation
-        void node.group.offsetWidth;
-        node.group.classList.add('is-fresh');
-      } else if (freshKey !== key) {
-        node.group.classList.remove('is-fresh');
-      }
 
       node.preview.setAttribute('fill', previewColor);
       node.group.setAttribute(
@@ -156,54 +241,78 @@ export class BoardRenderer {
       );
     }
 
-    // 2. Draw thick rounded bridges linking adjacent same-owner hexes
+    // 2. Seamless ceramic islands: exact flat-edge bridges + triple-junction filler triangles
     this.layers.links.innerHTML = '';
-    const linkWidth = Math.max(10, this.drawSize * 0.72);
+    const linkWidth = this.drawSize * 1.015;
     const drawnPairs = new Set();
+    const drawnTriples = new Set();
 
     for (const [key, owner] of state.cells.entries()) {
       if (owner === null) continue;
       const pA = this.positions.get(key);
       const neighbors = state.neighborMap.get(key);
+      const fillUrl = `url(#grad-p${owner})`;
+
       for (let i = 0; i < neighbors.length; i++) {
         const nKey = neighbors[i];
         if (state.cells.get(nKey) !== owner) continue;
         const pairId = key < nKey ? `${key}|${nKey}` : `${nKey}|${key}`;
-        if (drawnPairs.has(pairId)) continue;
-        drawnPairs.add(pairId);
+        if (!drawnPairs.has(pairId)) {
+          drawnPairs.add(pairId);
+          const pB = this.positions.get(nKey);
+          this.layers.links.appendChild(
+            el('line', {
+              class: `area-link is-p${owner}`,
+              x1: pA.x.toFixed(2),
+              y1: pA.y.toFixed(2),
+              x2: pB.x.toFixed(2),
+              y2: pB.y.toFixed(2),
+              stroke: fillUrl,
+              'stroke-width': linkWidth.toFixed(2),
+            })
+          );
+        }
 
-        const pB = this.positions.get(nKey);
-        this.layers.links.appendChild(
-          el('line', {
-            class: `area-link is-p${owner}`,
-            x1: pA.x.toFixed(2),
-            y1: pA.y.toFixed(2),
-            x2: pB.x.toFixed(2),
-            y2: pB.y.toFixed(2),
-            'stroke-width': linkWidth.toFixed(2),
-          })
-        );
+        // Fill triple-junction Y-holes for every mutually adjacent same-owner triangle
+        const nNeighbors = state.neighborMap.get(nKey);
+        for (let j = i + 1; j < neighbors.length; j++) {
+          const mKey = neighbors[j];
+          if (state.cells.get(mKey) !== owner) continue;
+          if (!nNeighbors.includes(mKey)) continue;
+          const sorted = [key, nKey, mKey].sort();
+          const triId = `${sorted[0]}|${sorted[1]}|${sorted[2]}`;
+          if (drawnTriples.has(triId)) continue;
+          drawnTriples.add(triId);
+
+          const pB = this.positions.get(nKey);
+          const pC = this.positions.get(mKey);
+          this.layers.links.appendChild(
+            el('polygon', {
+              class: `area-tri is-p${owner}`,
+              points: `${pA.x.toFixed(2)},${pA.y.toFixed(2)} ${pB.x.toFixed(2)},${pB.y.toFixed(2)} ${pC.x.toFixed(2)},${pC.y.toFixed(2)}`,
+              fill: fillUrl,
+            })
+          );
+        }
       }
     }
 
-    // 3. Subtle marker rings for original seed placements
+    // 3. Carved diamond pips on initial seed placements
     this.layers.stones.innerHTML = '';
-    const outerR = Math.max(4.5, this.drawSize * 0.22);
-    const innerR = Math.max(2.2, this.drawSize * 0.11);
+    const outerR = Math.max(4.6, this.drawSize * 0.21);
+    const innerR = Math.max(1.8, this.drawSize * 0.085);
     for (const key of state.seedKeys) {
       const owner = state.cells.get(key);
       if (owner === null) continue;
       const pos = this.positions.get(key);
-      const g = el('g', { class: 'seed-marker' });
+      const g = el('g');
       g.append(
-        el('circle', {
-          class: 'seed-marker-outer',
-          cx: pos.x.toFixed(2),
-          cy: pos.y.toFixed(2),
-          r: outerR.toFixed(2),
+        el('polygon', {
+          class: 'seed-diamond',
+          points: diamondPoints(pos.x, pos.y, outerR),
         }),
         el('circle', {
-          class: `seed-marker-inner is-p${owner}`,
+          class: `seed-core is-p${owner}`,
           cx: pos.x.toFixed(2),
           cy: pos.y.toFixed(2),
           r: innerR.toFixed(2),
@@ -212,35 +321,34 @@ export class BoardRenderer {
       this.layers.stones.appendChild(g);
     }
 
-    // 4. Connected area size badges (shown for areas >= 2 during prep/fighting, all areas when finished)
+    // 4. Minimalist circular area-size badges (shown for areas >= 2, or all when finished)
     this.layers.labels.innerHTML = '';
     if (areasInfo && areasInfo.areas.length > 0) {
-      const fontSize = state.radius === 5 ? 9.5 : 10.8;
+      const fontSize = state.radius === 5 ? 9.5 : 10.6;
+      const r = state.radius === 5 ? 9 : 10;
       for (const area of areasInfo.areas) {
         if (area.size < 2 && state.phase !== 'finished') continue;
         const pos = this.positions.get(area.labelKey);
         if (!pos) continue;
-        const labelText = String(area.size);
-        const pillW = Math.max(20, labelText.length * 7.2 + 10);
-        const pillH = state.radius === 5 ? 16 : 18;
         const isSeed = state.seedKeys.has(area.labelKey);
-        const offsetY = isSeed ? -this.drawSize * 0.34 : 0;
+        const offsetY = isSeed ? -this.drawSize * 0.36 : 0;
+
+        const labelText = String(area.size);
+        const badgeR = labelText.length >= 2 ? r + 1.5 : r;
 
         const g = el('g', { class: 'area-badge' });
         g.append(
-          el('rect', {
+          el('circle', {
             class: `area-badge-bg is-p${area.owner}`,
-            x: (pos.x - pillW / 2).toFixed(2),
-            y: (pos.y + offsetY - pillH / 2).toFixed(2),
-            width: pillW.toFixed(2),
-            height: pillH.toFixed(2),
-            rx: (pillH / 2).toFixed(2),
+            cx: pos.x.toFixed(2),
+            cy: (pos.y + offsetY).toFixed(2),
+            r: badgeR.toFixed(2),
           }),
           Object.assign(
             el('text', {
               class: 'area-badge-text',
               x: pos.x.toFixed(2),
-              y: (pos.y + offsetY).toFixed(2),
+              y: (pos.y + offsetY + 0.3).toFixed(2),
               style: `font-size: ${fontSize}px`,
             }),
             { textContent: labelText }
@@ -255,121 +363,40 @@ export class BoardRenderer {
     this.layers.fx.innerHTML = '';
   }
 
+  /**
+   * Calm, motionless clash cue along the exact shared hex edge.
+   * No floating text notifications, no rings, no bounce/shake.
+   */
   playEventFX(event, { fastMode = false } = {}) {
-    if (!event) return;
-    if (fastMode) return;
+    if (!event || fastMode || event.type !== 'clash') return;
 
-    // Keep FX layer light so rapid ticks stay buttery smooth
-    while (this.layers.fx.childElementCount > 10) {
+    while (this.layers.fx.childElementCount > 6) {
       this.layers.fx.removeChild(this.layers.fx.firstChild);
     }
 
-    const fromPos = this.positions.get(event.fromKey);
-    const toPos = this.positions.get(event.toKey);
+    const pA = this.positions.get(event.fromKey);
+    const pB = this.positions.get(event.toKey);
+    if (!pA || !pB) return;
 
-    if (event.type === 'expand' && toPos) {
-      const ring = el('circle', {
-        class: 'fx-expand-ring',
-        cx: toPos.x.toFixed(2),
-        cy: toPos.y.toFixed(2),
-        r: (this.drawSize * 0.6).toFixed(2),
-      });
-      this.layers.fx.appendChild(ring);
-      setTimeout(() => ring.remove(), 460);
+    const midX = (pA.x + pB.x) / 2;
+    const midY = (pA.y + pB.y) / 2;
+    const dx = pB.x - pA.x;
+    const dy = pB.y - pA.y;
+    const len = Math.hypot(dx, dy) || 1;
+    // Unit tangent perpendicular to center-to-center vector (exact shared edge direction)
+    const tx = -dy / len;
+    const ty = dx / len;
+    const halfEdge = this.drawSize * 0.44;
 
-      if (event.merged) {
-        const float = this._createFloatPill(toPos.x, toPos.y - 6, 'MERGE', event.player);
-        this.layers.fx.appendChild(float);
-        setTimeout(() => float.remove(), 920);
-      }
-      return;
-    }
+    const line = el('line', {
+      class: `fx-edge-spark is-p${event.pointWinner}`,
+      x1: (midX - tx * halfEdge).toFixed(2),
+      y1: (midY - ty * halfEdge).toFixed(2),
+      x2: (midX + tx * halfEdge).toFixed(2),
+      y2: (midY + ty * halfEdge).toFixed(2),
+    });
 
-    if (event.type === 'self' && toPos) {
-      const dot = el('circle', {
-        class: 'fx-self-dot',
-        cx: toPos.x.toFixed(2),
-        cy: toPos.y.toFixed(2),
-        r: '4',
-      });
-      this.layers.fx.appendChild(dot);
-      setTimeout(() => dot.remove(), 360);
-      return;
-    }
-
-    if (event.type === 'clash' && fromPos && toPos) {
-      const g = el('g');
-
-      // Highlight winning area perimeter briefly
-      const winCells = event.pointWinner === event.player ? event.attackerAreaCells : event.defenderAreaCells;
-      if (winCells && winCells.length <= 40) {
-        for (let i = 0; i < winCells.length; i++) {
-          const p = this.positions.get(winCells[i]);
-          if (!p) continue;
-          g.appendChild(
-            el('polygon', {
-              class: `fx-highlight is-win-p${event.pointWinner}`,
-              points: hexPolygonPoints(p.x, p.y, this.drawSize * 0.92),
-            })
-          );
-        }
-      }
-
-      // Line between clashing hexes
-      g.appendChild(
-        el('line', {
-          class: 'fx-clash-line',
-          x1: fromPos.x.toFixed(2),
-          y1: fromPos.y.toFixed(2),
-          x2: toPos.x.toFixed(2),
-          y2: toPos.y.toFixed(2),
-        })
-      );
-
-      const midX = (fromPos.x + toPos.x) / 2;
-      const midY = (fromPos.y + toPos.y) / 2;
-
-      g.appendChild(
-        el('circle', {
-          class: 'fx-clash-ring',
-          cx: midX.toFixed(2),
-          cy: midY.toFixed(2),
-          r: (this.drawSize * 0.55).toFixed(2),
-        })
-      );
-
-      const text = event.isTieWin
-        ? `+1 (${event.attackerSize}=${event.defenderSize})`
-        : `+1 (${event.attackerSize}v${event.defenderSize})`;
-      g.appendChild(this._createFloatPill(midX, midY - 6, text, event.pointWinner));
-
-      this.layers.fx.appendChild(g);
-      setTimeout(() => g.remove(), 950);
-    }
-  }
-
-  _createFloatPill(x, y, text, player) {
-    const w = Math.max(46, text.length * 7.1 + 14);
-    const h = 21;
-    const g = el('g', { class: 'fx-float' });
-    g.append(
-      el('rect', {
-        class: `fx-float-pill is-p${player}`,
-        x: (x - w / 2).toFixed(2),
-        y: (y - h / 2).toFixed(2),
-        width: w.toFixed(2),
-        height: h.toFixed(2),
-        rx: (h / 2).toFixed(2),
-      }),
-      Object.assign(
-        el('text', {
-          class: 'fx-float-text',
-          x: x.toFixed(2),
-          y: y.toFixed(2),
-        }),
-        { textContent: text }
-      )
-    );
-    return g;
+    this.layers.fx.appendChild(line);
+    setTimeout(() => line.remove(), 340);
   }
 }
