@@ -16,14 +16,14 @@ import {
   loadPlayerElo,
   savePlayerElo,
 } from './elo.js';
-import { BoardRenderer } from './renderer.js';
+import { BoardRenderer } from './renderer.js?v=20261227-4';
 import {
   bindJuicyButtons,
   popCounter,
   spawnFlyingStar,
   spawnSparkleBurst,
   spawnVictoryConfetti,
-} from './juice.js';
+} from './juice.js?v=20261227-4';
 
 const SPEED_MS = {
   1: 220,
@@ -46,6 +46,8 @@ const dom = {
   flankP2: document.getElementById('flank-p2'),
   labelP1: document.getElementById('label-p1'),
   labelP2: document.getElementById('label-p2'),
+  turnRibbonP1: document.getElementById('turn-ribbon-p1'),
+  turnRibbonP2: document.getElementById('turn-ribbon-p2'),
   eloRowP1: document.getElementById('elo-row-p1'),
   eloP1: document.getElementById('elo-p1'),
   eloDeltaP1: document.getElementById('elo-delta-p1'),
@@ -55,8 +57,12 @@ const dom = {
   scoreP2: document.getElementById('score-p2'),
   hexesP1: document.getElementById('hexes-p1'),
   hexesP2: document.getElementById('hexes-p2'),
+  hexesLabelP1: document.getElementById('hexes-label-p1'),
+  hexesLabelP2: document.getElementById('hexes-label-p2'),
   areasP1: document.getElementById('areas-p1'),
   areasP2: document.getElementById('areas-p2'),
+  areasLabelP1: document.getElementById('areas-label-p1'),
+  areasLabelP2: document.getElementById('areas-label-p2'),
   pipsP1: document.getElementById('pips-p1'),
   pipsP2: document.getElementById('pips-p2'),
 
@@ -68,6 +74,7 @@ const dom = {
   progressFill: document.getElementById('progress-fill'),
 
   railFight: document.getElementById('rail-fight'),
+  fightDockStatus: document.getElementById('fight-dock-status'),
   btnPlayPause: document.getElementById('btn-play-pause'),
   playPauseSvg: document.getElementById('play-pause-svg'),
   playPauseLabel: document.getElementById('play-pause-label'),
@@ -101,6 +108,7 @@ let playerElo = loadPlayerElo();
 let lastEloChange = null;
 let celebratedFinish = false;
 let clashFxCounter = 0;
+let prevScores = { 1: 0, 2: 0 };
 
 const renderer = new BoardRenderer(dom.hexBoard, {
   onHexClick: handleHexClick,
@@ -195,6 +203,7 @@ function startNewGame() {
   lastEloChange = null;
   celebratedFinish = false;
   clashFxCounter = 0;
+  prevScores = { 1: 0, 2: 0 };
 
   state = createGame({
     preset: dom.selectSize.value,
@@ -357,26 +366,56 @@ function syncUI() {
   dom.labelP1.textContent = names[1];
   dom.labelP2.textContent = names[2];
 
-  dom.scoreP1.textContent = String(state.scores[1]);
-  dom.scoreP2.textContent = String(state.scores[2]);
+  const s1 = state.scores[1];
+  const s2 = state.scores[2];
+  dom.scoreP1.textContent = String(s1);
+  dom.scoreP2.textContent = String(s2);
+  if (s1 > prevScores[1]) popCounter(dom.scoreP1);
+  if (s2 > prevScores[2]) popCounter(dom.scoreP2);
+  prevScores[1] = s1;
+  prevScores[2] = s2;
 
-  dom.hexesP1.textContent = String(ownedCounts[1]);
-  dom.hexesP2.textContent = String(ownedCounts[2]);
-  dom.areasP1.textContent = String(areasInfo.countByPlayer[1]);
-  dom.areasP2.textContent = String(areasInfo.countByPlayer[2]);
+  const h1 = ownedCounts[1];
+  const h2 = ownedCounts[2];
+  const a1 = areasInfo.countByPlayer[1];
+  const a2 = areasInfo.countByPlayer[2];
+  dom.hexesP1.textContent = String(h1);
+  dom.hexesP2.textContent = String(h2);
+  dom.areasP1.textContent = String(a1);
+  dom.areasP2.textContent = String(a2);
+  if (dom.hexesLabelP1) dom.hexesLabelP1.textContent = h1 === 1 ? 'Tile' : 'Tiles';
+  if (dom.hexesLabelP2) dom.hexesLabelP2.textContent = h2 === 1 ? 'Tile' : 'Tiles';
+  if (dom.areasLabelP1) dom.areasLabelP1.textContent = a1 === 1 ? 'Area' : 'Areas';
+  if (dom.areasLabelP2) dom.areasLabelP2.textContent = a2 === 1 ? 'Area' : 'Areas';
 
   renderPips(dom.pipsP1, state.markersPlaced[1], state.markersPerPlayer);
   renderPips(dom.pipsP2, state.markersPlaced[2], state.markersPerPlayer);
 
-  dom.flankP1.classList.toggle('is-active', state.phase === 'prep' && state.currentPlayer === 1);
-  dom.flankP2.classList.toggle('is-active', state.phase === 'prep' && state.currentPlayer === 2);
-  dom.flankP1.classList.toggle('is-winner', state.phase === 'finished' && state.winner === 1);
-  dom.flankP2.classList.toggle('is-winner', state.phase === 'finished' && state.winner === 2);
-
-  // Switch fixed-height bottom rail cleanly (0px layout shift)
   const isPrep = state.phase === 'prep';
   const isFighting = state.phase === 'fighting';
   const isFinished = state.phase === 'finished';
+
+  const p1Active = isPrep && state.currentPlayer === 1;
+  const p2Active = isPrep && state.currentPlayer === 2;
+  const p1Win = isFinished && state.winner === 1;
+  const p2Win = isFinished && state.winner === 2;
+
+  dom.flankP1.classList.toggle('is-active', p1Active);
+  dom.flankP2.classList.toggle('is-active', p2Active);
+  dom.flankP1.classList.toggle('is-winner', p1Win);
+  dom.flankP2.classList.toggle('is-winner', p2Win);
+  dom.flankP1.classList.toggle('is-inactive', p2Active || (isFinished && state.winner === 2));
+  dom.flankP2.classList.toggle('is-inactive', p1Active || (isFinished && state.winner === 1));
+
+  // Strictly toggle turn ribbons via hidden attribute so both can never show simultaneously
+  if (dom.turnRibbonP1) {
+    dom.turnRibbonP1.textContent = aiMode ? 'YOUR TURN!' : 'P1 TURN!';
+    dom.turnRibbonP1.hidden = !p1Active;
+  }
+  if (dom.turnRibbonP2) {
+    dom.turnRibbonP2.textContent = aiMode ? 'THINKING...' : 'P2 TURN!';
+    dom.turnRibbonP2.hidden = !p2Active;
+  }
 
   if (aiMode) {
     dom.eloRowP1.hidden = false;
@@ -392,7 +431,7 @@ function syncUI() {
       dom.eloDeltaP1.className = `elo-delta ${signClass}`;
       dom.verdictEloSep.hidden = false;
       dom.verdictElo.hidden = false;
-      dom.verdictElo.textContent = `${deltaText} Elo`;
+      dom.verdictElo.textContent = `${deltaText} ELO`;
       dom.verdictElo.className = `verdict-elo ${signClass}`;
     } else {
       dom.eloDeltaP1.hidden = true;
@@ -407,15 +446,18 @@ function syncUI() {
     dom.verdictElo.hidden = true;
   }
 
+  // Toggle floating banners and unified dock primary slot cleanly
   dom.railPrep.hidden = !isPrep;
   dom.railFight.hidden = !isFighting;
+  if (dom.fightDockStatus) dom.fightDockStatus.hidden = !isFighting;
   dom.railVerdict.hidden = !isFinished;
+  dom.btnPlayAgain.hidden = !isFinished;
 
   if (isPrep) {
     const totalPlaced = state.markersPlaced[1] + state.markersPlaced[2];
     const totalToPlace = state.markersPerPlayer * 2;
     dom.phaseLabel.textContent = 'Prep';
-    dom.phaseDetail.textContent = `${totalPlaced} / ${totalToPlace} placed`;
+    dom.phaseDetail.textContent = `${totalPlaced} / ${totalToPlace}`;
     dom.progressFill.style.width = `${Math.round((totalPlaced / totalToPlace) * 100)}%`;
   } else if (isFighting) {
     dom.fightCounter.textContent = `${state.filledCells} / ${state.totalCells}`;
@@ -431,20 +473,15 @@ function syncUI() {
     dom.verdictSwatch.className = 'verdict-swatch';
     if (state.winner === 1) {
       dom.verdictSwatch.classList.add('is-p1');
-      dom.verdictTitle.textContent = state.mode === 'local-2p' ? 'Player 1 Wins' : 'You Win';
+      dom.verdictTitle.textContent = state.mode === 'local-2p' ? 'P1 WINS!' : 'YOU WIN!';
     } else if (state.winner === 2) {
       dom.verdictSwatch.classList.add('is-p2');
-      dom.verdictTitle.textContent = `${names[2]} Wins`;
+      dom.verdictTitle.textContent = `${names[2].toUpperCase()} WINS!`;
     } else {
-      dom.verdictTitle.textContent = 'Draw';
+      dom.verdictTitle.textContent = 'DRAW!';
     }
-    dom.verdictMeta.textContent = `${state.stats.clashes} clashes · ${state.round} rounds · ${state.stats.tieWins[1]}/${state.stats.tieWins[2]} ties`;
+    dom.verdictMeta.textContent = `${state.stats.clashes} Clashes • ${state.round} Rounds • ${state.stats.tieWins[1]}/${state.stats.tieWins[2]} Ties`;
   }
-
-  const p1Ribbon = dom.flankP1.querySelector('.turn-ribbon');
-  const p2Ribbon = dom.flankP2.querySelector('.turn-ribbon');
-  if (p1Ribbon) p1Ribbon.textContent = aiMode ? 'YOUR TURN!' : 'P1 TURN!';
-  if (p2Ribbon) p2Ribbon.textContent = aiMode ? 'THINKING!' : 'P2 TURN!';
 
   const interactive = isPrep && !isAIThinking && (!aiMode || state.currentPlayer === 1);
   renderer.render(state, areasInfo, { interactive });

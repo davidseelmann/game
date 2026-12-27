@@ -65,6 +65,7 @@ export class BoardRenderer {
 
     this.layers = {
       tray: el('g', { id: 'layer-tray' }),
+      depth: el('g', { id: 'layer-depth' }),
       grid: el('g', { id: 'layer-grid' }),
       links: el('g', { id: 'layer-links' }),
       stones: el('g', { id: 'layer-stones' }),
@@ -74,6 +75,7 @@ export class BoardRenderer {
 
     this.svg.append(
       this.layers.tray,
+      this.layers.depth,
       this.layers.grid,
       this.layers.links,
       this.layers.stones,
@@ -96,38 +98,55 @@ export class BoardRenderer {
     };
 
     defs.append(
-      mkGrad('grad-wood-outer', '0%', '0%', '0%', '100%', [
-        ['0%', '#A96732'],
-        ['48%', '#7E451B'],
-        ['100%', '#562B0E'],
-      ]),
-      mkGrad('grad-wood-lip', '0%', '0%', '0%', '100%', [
-        ['0%', '#4A240B'],
-        ['100%', '#2B1305'],
+      // Beveled carved stone frame + warm gold rim
+      mkGrad('grad-frame-stone', '0%', '0%', '0%', '100%', [
+        ['0%', '#495C7E'],
+        ['52%', '#2D3C57'],
+        ['100%', '#1B2538'],
       ]),
       mkGrad('grad-arena-bed', '0%', '0%', '0%', '100%', [
-        ['0%', '#1C2E4F'],
-        ['100%', '#101B33'],
+        ['0%', '#16243D'],
+        ['100%', '#0B1426'],
       ]),
       mkGrad('grad-empty', '0%', '0%', '0%', '100%', [
-        ['0%', '#435C85'],
-        ['55%', '#31476B'],
-        ['100%', '#233554'],
+        ['0%', '#3B5278'],
+        ['55%', '#2B3E5E'],
+        ['100%', '#1E2D47'],
       ]),
       mkGrad('grad-p1', '-260', '-260', '260', '260', [
         ['0%', '#FF9457'],
-        ['48%', '#FF4B2B'],
-        ['100%', '#D42213'],
+        ['48%', '#FF4D2E'],
+        ['100%', '#CC2214'],
       ], true),
       mkGrad('grad-p2', '-260', '-260', '260', '260', [
-        ['0%', '#61EFFF'],
-        ['48%', '#18B8E8'],
+        ['0%', '#62F0FF'],
+        ['48%', '#19BAE8'],
         ['100%', '#0B74AD'],
       ], true),
       mkGrad('grad-gold', '0%', '0%', '0%', '100%', [
-        ['0%', '#FFF275'],
+        ['0%', '#FFF380'],
         ['55%', '#FFC11A'],
-        ['100%', '#E58E00'],
+        ['100%', '#D48200'],
+      ]),
+      mkGrad('grad-badge-p1', '0%', '0%', '0%', '100%', [
+        ['0%', '#FF8A47'],
+        ['56%', '#EB3B1E'],
+        ['100%', '#AD1A0E'],
+      ]),
+      mkGrad('grad-badge-p2', '0%', '0%', '0%', '100%', [
+        ['0%', '#54ECFF'],
+        ['56%', '#13A8DC'],
+        ['100%', '#08649C'],
+      ]),
+      mkGrad('grad-gem-p1', '0%', '0%', '100%', '100%', [
+        ['0%', '#FFF6A3'],
+        ['52%', '#FF9E3D'],
+        ['100%', '#D93118'],
+      ]),
+      mkGrad('grad-gem-p2', '0%', '0%', '100%', '100%', [
+        ['0%', '#E0FCFF'],
+        ['52%', '#52E8FF'],
+        ['100%', '#0C88C4'],
       ])
     );
 
@@ -143,8 +162,8 @@ export class BoardRenderer {
         dx: '0',
         dy: '16',
         stdDeviation: '14',
-        'flood-color': '#060E22',
-        'flood-opacity': '0.55',
+        'flood-color': '#040814',
+        'flood-opacity': '0.68',
       })
     );
     defs.appendChild(filter);
@@ -170,12 +189,14 @@ export class BoardRenderer {
   initBoard(state) {
     this.currentRadius = state.radius;
     this.hexSize = HEX_SIZE_BY_RADIUS[state.radius] || 35;
-    const drawSize = this.hexSize * 0.93;
+    const drawSize = this.hexSize * 0.92;
+    const tileDepth = state.radius === 5 ? 3.8 : 4.6;
     this.drawSize = drawSize;
     this.positions.clear();
     this.tileNodes.clear();
 
     this.layers.tray.innerHTML = '';
+    this.layers.depth.innerHTML = '';
     this.layers.grid.innerHTML = '';
     this.layers.links.innerHTML = '';
     this.layers.stones.innerHTML = '';
@@ -207,19 +228,19 @@ export class BoardRenderer {
       }
     }
 
-    const trayRadius = maxX + this.hexSize * 0.88;
+    const trayRadius = maxX + this.hexSize * 0.86;
     const bedRadius = maxX + this.hexSize * 0.42;
     const lipDepth = 15;
-    const trayPad = trayRadius * 0.08;
+    const trayPad = trayRadius * 0.05;
     const vbHalfW = trayRadius + trayPad;
-    const vbHalfH = trayRadius * (SQRT3 / 2) + trayPad + lipDepth * 0.55;
+    const vbHalfH = trayRadius * (SQRT3 / 2) + trayPad + lipDepth * 0.52;
 
     this.svg.setAttribute(
       'viewBox',
-      `${(-vbHalfW).toFixed(1)} ${(-vbHalfH + lipDepth * 0.35).toFixed(1)} ${(vbHalfW * 2).toFixed(1)} ${(vbHalfH * 2 + lipDepth * 0.25).toFixed(1)}`
+      `${(-vbHalfW).toFixed(1)} ${(-vbHalfH + lipDepth * 0.35).toFixed(1)} ${(vbHalfW * 2).toFixed(1)} ${(vbHalfH * 2 + lipDepth * 0.2).toFixed(1)}`
     );
 
-    // Carved wooden plinth with chunky 3D bottom lip & recessed arena bed
+    // Thick beveled stone & gold outer frame with extruded 3D lip
     this.layers.tray.append(
       el('polygon', {
         class: 'tray-lip',
@@ -231,8 +252,12 @@ export class BoardRenderer {
         points: flatTopHexPoints(0, 0, trayRadius),
       }),
       el('polygon', {
+        class: 'tray-gold-rim',
+        points: flatTopHexPoints(0, 0, trayRadius - 5),
+      }),
+      el('polygon', {
         class: 'tray-bevel',
-        points: flatTopHexPoints(0, 0, trayRadius - 6),
+        points: flatTopHexPoints(0, 0, trayRadius - 8),
       }),
       el('polygon', {
         class: 'tray-bed',
@@ -240,7 +265,7 @@ export class BoardRenderer {
       })
     );
 
-    // Six metallic corner rivets around the carved wooden rim
+    // Six gleaming gold corner rivets
     const rivetRing = (trayRadius + bedRadius) / 2;
     for (const v of flatTopHexVertices(0, 0, rivetRing)) {
       this.layers.tray.append(
@@ -248,26 +273,34 @@ export class BoardRenderer {
           class: 'tray-rivet-rim',
           cx: v.x.toFixed(1),
           cy: v.y.toFixed(1),
-          r: '7.6',
+          r: '7.4',
         }),
         el('circle', {
           class: 'tray-rivet',
           cx: v.x.toFixed(1),
           cy: v.y.toFixed(1),
-          r: '5.3',
+          r: '5.1',
         }),
         el('circle', {
-          cx: (v.x - 1.5).toFixed(1),
-          cy: (v.y - 1.7).toFixed(1),
-          r: '1.6',
+          cx: (v.x - 1.4).toFixed(1),
+          cy: (v.y - 1.6).toFixed(1),
+          r: '1.5',
           fill: '#FFFDE6',
-          opacity: '0.88',
+          opacity: '0.9',
         })
       );
     }
 
     for (const c of state.coords) {
       const pos = this.positions.get(c.key);
+
+      // 3D extruded tile thickness skirt below every hex
+      const depthPoly = el('polygon', {
+        class: 'hex-depth',
+        points: hexPolygonPoints(pos.x, pos.y + tileDepth, drawSize),
+      });
+      this.layers.depth.appendChild(depthPoly);
+
       const group = el('g', {
         class: 'hex-cell',
         'data-key': c.key,
@@ -281,10 +314,9 @@ export class BoardRenderer {
         points: hexPolygonPoints(pos.x, pos.y, drawSize),
       });
 
-      // Subtle glossy upper cap on each tile
       const gloss = el('polygon', {
         class: 'tile-gloss',
-        points: `${(pos.x - drawSize * 0.62).toFixed(1)},${(pos.y - drawSize * 0.34).toFixed(1)} ${pos.x.toFixed(1)},${(pos.y - drawSize * 0.72).toFixed(1)} ${(pos.x + drawSize * 0.62).toFixed(1)},${(pos.y - drawSize * 0.34).toFixed(1)} ${pos.x.toFixed(1)},${(pos.y - drawSize * 0.1).toFixed(1)}`,
+        points: `${(pos.x - drawSize * 0.62).toFixed(1)},${(pos.y - drawSize * 0.34).toFixed(1)} ${pos.x.toFixed(1)},${(pos.y - drawSize * 0.72).toFixed(1)} ${(pos.x + drawSize * 0.62).toFixed(1)},${(pos.y - drawSize * 0.34).toFixed(1)} ${pos.x.toFixed(1)},${(pos.y - drawSize * 0.08).toFixed(1)}`,
         fill: '#FFFFFF',
       });
 
@@ -292,7 +324,7 @@ export class BoardRenderer {
         class: 'preview-stone',
         points: diamondPoints(pos.x, pos.y, drawSize * 0.32),
         fill: '#FF9457',
-        stroke: '#181210',
+        stroke: '#14161F',
         'stroke-width': '2',
         'stroke-linejoin': 'round',
       });
@@ -305,7 +337,7 @@ export class BoardRenderer {
       });
 
       this.layers.grid.appendChild(group);
-      this.tileNodes.set(c.key, { group, poly, preview });
+      this.tileNodes.set(c.key, { group, poly, depthPoly, preview });
     }
   }
 
@@ -326,6 +358,9 @@ export class BoardRenderer {
       node.group.classList.toggle('is-p2', owner === 2);
       node.group.classList.toggle('is-legal', isLegal);
 
+      node.depthPoly.classList.toggle('is-p1', owner === 1);
+      node.depthPoly.classList.toggle('is-p2', owner === 2);
+
       node.preview.setAttribute('fill', previewColor);
       node.group.setAttribute(
         'aria-label',
@@ -337,9 +372,9 @@ export class BoardRenderer {
       );
     }
 
-    // Seamless merged candy territory islands
+    // Seamless raised merged territories with soft glossy specular caps
     this.layers.links.innerHTML = '';
-    const linkWidth = this.drawSize * 1.04;
+    const linkWidth = this.drawSize * 1.05;
     const drawnPairs = new Set();
     const drawnTriples = new Set();
 
@@ -392,76 +427,82 @@ export class BoardRenderer {
       }
     }
 
-    // Chunky 3D glossy gem seed markers
+    // Glowing multi-faceted mini-gem seed markers
     this.layers.stones.innerHTML = '';
-    const outerR = Math.max(7.2, this.drawSize * 0.30);
-    const innerR = Math.max(3.2, this.drawSize * 0.14);
+    const outerR = Math.max(7.6, this.drawSize * 0.31);
+    const facetR = outerR * 0.56;
     for (const key of state.seedKeys) {
       const owner = state.cells.get(key);
       if (owner === null) continue;
       const pos = this.positions.get(key);
       const g = el('g');
       g.append(
-        el('polygon', {
-          class: 'seed-diamond-outer',
-          points: diamondPoints(pos.x, pos.y, outerR),
-        }),
         el('circle', {
-          class: `seed-core is-p${owner}`,
+          class: `seed-halo is-p${owner}`,
           cx: pos.x.toFixed(2),
           cy: pos.y.toFixed(2),
-          r: innerR.toFixed(2),
+          r: (outerR * 1.25).toFixed(2),
+        }),
+        el('polygon', {
+          class: `seed-diamond-outer is-p${owner}`,
+          points: diamondPoints(pos.x, pos.y, outerR),
+        }),
+        el('polygon', {
+          class: 'seed-facet',
+          points: `${pos.x.toFixed(2)},${(pos.y - outerR + 1.4).toFixed(2)} ${(pos.x + facetR).toFixed(2)},${pos.y.toFixed(2)} ${pos.x.toFixed(2)},${(pos.y - facetR * 0.25).toFixed(2)} ${(pos.x - facetR).toFixed(2)},${pos.y.toFixed(2)}`,
         }),
         el('circle', {
           class: 'seed-glint',
-          cx: (pos.x - innerR * 0.35).toFixed(2),
-          cy: (pos.y - innerR * 0.42).toFixed(2),
-          r: (innerR * 0.36).toFixed(2),
+          cx: (pos.x - outerR * 0.22).toFixed(2),
+          cy: (pos.y - outerR * 0.34).toFixed(2),
+          r: (outerR * 0.19).toFixed(2),
         })
       );
       this.layers.stones.appendChild(g);
     }
 
-    // Gold-rimmed circular area power badges with outlined Lilita One numerals
+    // Bold, glossy, white-stroked color-matched territory badges (huge & legible on 91-hex!)
     this.layers.labels.innerHTML = '';
     if (areasInfo && areasInfo.areas.length > 0) {
-      const fontSize = state.radius === 5 ? 11.5 : 13.2;
-      const r = state.radius === 5 ? 11.5 : 13;
+      const fontSize = state.radius === 5 ? 14 : 15.5;
+      const r = state.radius === 5 ? 13.5 : 15;
       for (const area of areasInfo.areas) {
         if (area.size < 2 && state.phase !== 'finished') continue;
         const pos = this.positions.get(area.labelKey);
         if (!pos) continue;
         const isSeed = state.seedKeys.has(area.labelKey);
-        const offsetY = isSeed ? -this.drawSize * 0.42 : 0;
+        const offsetY = isSeed ? -this.drawSize * 0.44 : 0;
 
         const labelText = String(area.size);
-        const badgeR = labelText.length >= 2 ? r + 2.2 : r;
+        const badgeR = labelText.length >= 2 ? r + 2.5 : r;
+        const cy = pos.y + offsetY;
 
         const g = el('g', { class: 'area-badge' });
         g.append(
           el('circle', {
             class: 'area-badge-shadow',
             cx: pos.x.toFixed(2),
-            cy: (pos.y + offsetY + 2.4).toFixed(2),
-            r: badgeR.toFixed(2),
+            cy: (cy + 3).toFixed(2),
+            r: (badgeR + 1.2).toFixed(2),
           }),
           el('circle', {
             class: `area-badge-bg is-p${area.owner}`,
             cx: pos.x.toFixed(2),
-            cy: (pos.y + offsetY).toFixed(2),
+            cy: cy.toFixed(2),
             r: badgeR.toFixed(2),
           }),
-          el('circle', {
-            class: `area-badge-core is-p${area.owner}`,
+          el('ellipse', {
+            class: 'area-badge-gloss',
             cx: pos.x.toFixed(2),
-            cy: (pos.y + offsetY).toFixed(2),
-            r: (badgeR - 2.6).toFixed(2),
+            cy: (cy - badgeR * 0.44).toFixed(2),
+            rx: (badgeR * 0.62).toFixed(2),
+            ry: (badgeR * 0.28).toFixed(2),
           }),
           Object.assign(
             el('text', {
               class: 'area-badge-text',
               x: pos.x.toFixed(2),
-              y: (pos.y + offsetY + 0.5).toFixed(2),
+              y: (cy + 0.6).toFixed(2),
               style: `font-size: ${fontSize}px`,
             }),
             { textContent: labelText }
@@ -476,9 +517,6 @@ export class BoardRenderer {
     this.layers.fx.innerHTML = '';
   }
 
-  /**
-   * Crisp expanding hex pop ring when a player drops a marker.
-   */
   playPlaceFX(key, player) {
     const pos = this.positions.get(key);
     if (!pos) return;
@@ -497,9 +535,6 @@ export class BoardRenderer {
     setTimeout(() => wrap.remove(), 380);
   }
 
-  /**
-   * Juicy clash starburst + shared edge flash + rising outlined "+1" pop text.
-   */
   playEventFX(event, { fastMode = false } = {}) {
     if (!event || fastMode || event.type !== 'clash') return;
 
@@ -522,7 +557,6 @@ export class BoardRenderer {
 
     const group = el('g');
 
-    // Shared-edge impact flash
     group.appendChild(
       el('line', {
         class: `fx-edge-spark is-p${event.pointWinner}`,
@@ -533,14 +567,13 @@ export class BoardRenderer {
       })
     );
 
-    // Nested translate wrapper so CSS scale/rotate originates exactly at (midX, midY)
     const burstWrap = el('g', { transform: `translate(${midX.toFixed(2)}, ${midY.toFixed(2)})` });
     const burstInner = el('g', { class: 'fx-starburst' });
     burstInner.appendChild(
       el('polygon', {
         points: starburstPoints(0, 0, this.drawSize * 0.52, this.drawSize * 0.22, 8),
         fill: event.pointWinner === 1 ? '#FFF066' : '#7BF0FF',
-        stroke: '#181210',
+        stroke: '#14161F',
         'stroke-width': '2',
         'stroke-linejoin': 'round',
       })
@@ -548,7 +581,6 @@ export class BoardRenderer {
     burstWrap.appendChild(burstInner);
     group.appendChild(burstWrap);
 
-    // Rising outlined "+1" callout
     const labelWrap = el('g', { transform: `translate(${midX.toFixed(2)}, ${(midY - 8).toFixed(2)})` });
     const labelText = Object.assign(
       el('text', { class: 'fx-plus-one', x: '0', y: '0' }),
