@@ -42,7 +42,8 @@
         <label class="control-select" for="select-mode">
           <span class="sr-only">Opponent mode</span>
           <select id="select-mode" aria-label="Opponent mode">
-            <option value="ai-tactical" selected>vs Tactical AI</option>
+            <option value="ai-trained" selected>vs Trained AI</option>
+            <option value="ai-fast">vs Fast AI</option>
             <option value="ai-random">vs Random AI</option>
             <option value="local-2p">2P Local</option>
           </select>
@@ -95,7 +96,7 @@
         <article id="card-p2" class="player-card player-p2" aria-live="polite">
           <div class="player-header">
             <span class="player-swatch swatch-p2" aria-hidden="true"></span>
-            <span id="label-p2" class="player-name">Tactical AI</span>
+            <span id="label-p2" class="player-name">Trained AI</span>
             <span id="turn-badge-p2" class="turn-tag">Thinking</span>
           </div>
           <div class="player-score-row">
@@ -170,7 +171,7 @@
         </div>
         <div class="result-vs">vs</div>
         <div class="result-team result-p2">
-          <span id="result-name-p2" class="result-name">Tactical AI</span>
+          <span id="result-name-p2" class="result-name">Trained AI</span>
           <span id="result-score-p2" class="result-score">0</span>
         </div>
       </div>

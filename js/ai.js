@@ -1,121 +1,243 @@
-import { hexDistance } from './hex.js';
-import { computeAreas, getLegalPlacements } from './engine.js';
+import { getLegalPlacements } from './engine.js';
+import {
+  createFeatScratch,
+  createSimScratch,
+  evalBoardValue,
+  fastAutoFight,
+  getFastBoard,
+  NUM_BOARD_FEATURES,
+  stateToOwnerArray,
+} from './fast-sim.js';
+import { TRAINED_MLP } from './ai-weights.js';
+
+function xorshift32Seed(rng) {
+  return ((rng() * 0x7fffffff) | 0) || 0x9e3779b9;
+}
+
+function nowMs() {
+  return typeof performance !== 'undefined' && typeof performance.now === 'function'
+    ? performance.now()
+    : Date.now();
+}
+
+const featScratchCache = new Map();
+function getFeatScratch(n) {
+  let s = featScratchCache.get(n);
+  if (!s) {
+    s = createFeatScratch(n);
+    featScratchCache.set(n, s);
+  }
+  return s;
+}
+
+const sharedFeatBuf = new Float64Array(NUM_BOARD_FEATURES);
 
 /**
- * Chooses a placement hex for the AI during the prep phase (unrestricted placement).
- * difficulty: 'random' | 'tactical'
+ * Runs fast exact UCB1 auto-fight rollouts over a list of completed-prep boards
+ * (each corresponding to a candidate decision) and returns the index of the strongest candidate.
  */
-export function chooseAIMove(state, difficulty = 'tactical', rng = Math.random) {
+function selectViaExactRollouts(board, candidateBoards, timeBudgetMs, fixedPerCand, rng) {
+  const numCands = candidateBoards.length;
+  if (numCands <= 1) return 0;
+
+  const visits = new Int32Array(numCands);
+  const winSums = new Float64Array(numCands);
+  const marginSums = new Float64Array(numCands);
+  const scratch = createSimScratch(board.n);
+  const start = nowMs();
+
+  const minPerCand = fixedPerCand > 0 ? fixedPerCand : 18;
+  const maxTotal = fixedPerCand > 0 ? fixedPerCand * numCands : 2400;
+  const exploreC = 0.7;
+  let totalVisits = 0;
+
+  const runOne = (idx) => {
+    const { owner, me } = candidateBoards[idx];
+    const diff = fastAutoFight(board, owner, xorshift32Seed(rng), scratch);
+    const signed = me === 1 ? diff : -diff;
+    visits[idx]++;
+    totalVisits++;
+    if (signed > 0) winSums[idx] += 1;
+    else if (signed === 0) winSums[idx] += 0.5;
+    marginSums[idx] += Math.max(-100, Math.min(100, signed)) / 100;
+  };
+
+  for (let r = 0; r < minPerCand; r++) {
+    for (let i = 0; i < numCands; i++) runOne(i);
+    if (fixedPerCand === 0 && r >= 5 && nowMs() - start >= timeBudgetMs) break;
+  }
+
+  while (totalVisits < maxTotal) {
+    if (fixedPerCand === 0 && (totalVisits & 31) === 0 && nowMs() - start >= timeBudgetMs) break;
+    const logN = Math.log(totalVisits);
+    let bestC = 0;
+    let bestUcb = -Infinity;
+    for (let i = 0; i < numCands; i++) {
+      const v = visits[i];
+      if (v === 0) {
+        bestC = i;
+        break;
+      }
+      const ucb = winSums[i] / v + 0.04 * (marginSums[i] / v) + exploreC * Math.sqrt(logN / v);
+      if (ucb > bestUcb) {
+        bestUcb = ucb;
+        bestC = i;
+      }
+    }
+    runOne(bestC);
+  }
+
+  let bestIdx = 0;
+  let bestScore = -Infinity;
+  for (let i = 0; i < numCands; i++) {
+    const v = visits[i];
+    if (v === 0) continue;
+    const val = winSums[i] / v + 0.03 * (marginSums[i] / v);
+    if (val > bestScore) {
+      bestScore = val;
+      bestIdx = i;
+    }
+  }
+  return bestIdx;
+}
+
+/**
+ * Chooses a placement hex for the AI during the prep phase.
+ *
+ * difficulty:
+ *   - 'random': uniform random empty hex
+ *   - 'fast': 1-ply evaluation using trained 22-32-16-1 value network MLP
+ *   - 'trained' (or 'tactical' alias): 2-ply/3-ply Minimax search using trained MLP
+ *     + exact fastAutoFight UCB1 confirmation rollouts at the end of Prep
+ */
+export function chooseAIMove(state, difficulty = 'trained', rng = Math.random, options = {}) {
   const legal = getLegalPlacements(state);
   if (legal.length === 0) return null;
-  if (legal.length === 1 || difficulty === 'random') {
+  if (legal.length === 1) return legal[0];
+  if (difficulty === 'random') {
     return legal[Math.floor(rng() * legal.length)];
   }
 
+  const board = getFastBoard(state.radius);
+  const owner = stateToOwnerArray(state, board);
+  const featScratch = getFeatScratch(board.n);
   const me = state.currentPlayer;
   const opp = 3 - me;
-  const { cellToAreaId, areas } = computeAreas(state);
+  const markersLeftMe = Math.max(0, state.markersPerPlayer - state.markersPlaced[me]);
+  const markersLeftOpp = Math.max(0, state.markersPerPlayer - state.markersPlaced[opp]);
 
-  const myMarkers = [];
-  for (const [key, owner] of state.cells.entries()) {
-    if (owner === me) myMarkers.push(state.coordMap.get(key));
+  const start = nowMs();
+  const timeBudgetMs = options.timeBudgetMs ?? 50;
+  const jitter = options.jitter ?? 0.002;
+
+  // 1-ply evaluation of all legal moves
+  const ply1 = [];
+  for (let i = 0; i < board.n; i++) {
+    if (owner[i] !== 0) continue;
+    owner[i] = me;
+    const v = evalBoardValue(board, owner, me, TRAINED_MLP, sharedFeatBuf, featScratch) + (rng() - 0.5) * jitter;
+    owner[i] = 0;
+    ply1.push({ idx: i, v });
+  }
+  ply1.sort((a, b) => b.v - a.v);
+
+  if (difficulty === 'fast' || ply1.length === 1) {
+    return board.idxToKey[ply1[0].idx];
   }
 
-  const center = { q: 0, r: 0 };
-  let bestKey = legal[0];
-  let bestScore = -Infinity;
+  const topK = options.topK || (board.radius >= 5 ? 12 : 14);
 
-  for (let i = 0; i < legal.length; i++) {
-    const key = legal[i];
-    const coord = state.coordMap.get(key);
-    const neighbors = state.neighborMap.get(key);
-    let score = 0;
+  // Case A: Final placement of Prep — run exact UCB1 fastAutoFight rollouts directly!
+  if (markersLeftMe === 1 && markersLeftOpp === 0) {
+    const shortlist = ply1.slice(0, Math.min(topK, ply1.length));
+    const boards = shortlist.map((cand) => {
+      const o = owner.slice();
+      o[cand.idx] = me;
+      return { owner: o, me };
+    });
+    const budget = Math.max(10, timeBudgetMs - (nowMs() - start));
+    const winIdx = selectViaExactRollouts(board, boards, budget, options.rolloutsPerCandidate || 0, rng);
+    return board.idxToKey[shortlist[winIdx].idx];
+  }
 
-    // 1. Evaluate immediate friendly area merging and adjacent enemy area size
-    const adjFriendlyIds = new Set();
-    const adjOppIds = new Set();
-    let mergedSize = 1;
-    let maxAdjOppSize = 0;
+  // Case B: Earlier placements — 2-ply Minimax over top K candidates
+  const k = Math.min(topK, ply1.length);
+  const ply2 = [];
 
-    for (let n = 0; n < neighbors.length; n++) {
-      const nKey = neighbors[n];
-      const nOwner = state.cells.get(nKey);
-      if (nOwner === me) {
-        const areaId = cellToAreaId.get(nKey);
-        if (!adjFriendlyIds.has(areaId)) {
-          adjFriendlyIds.add(areaId);
-          mergedSize += areas[areaId].size;
-        }
-      } else if (nOwner === opp) {
-        const areaId = cellToAreaId.get(nKey);
-        if (!adjOppIds.has(areaId)) {
-          adjOppIds.add(areaId);
-          const oppSize = areas[areaId].size;
-          if (oppSize > maxAdjOppSize) maxAdjOppSize = oppSize;
-        }
+  for (let c = 0; c < k; c++) {
+    const m = ply1[c].idx;
+    owner[m] = me;
+
+    let oppBestVal = -Infinity;
+    let oppBestReply = -1;
+    for (let r = 0; r < board.n; r++) {
+      if (owner[r] !== 0) continue;
+      owner[r] = opp;
+      const vo = evalBoardValue(board, owner, opp, TRAINED_MLP, sharedFeatBuf, featScratch);
+      owner[r] = 0;
+      if (vo > oppBestVal) {
+        oppBestVal = vo;
+        oppBestReply = r;
       }
     }
 
-    // Strongly reward clustering directly adjacent to build a dominant territory
-    if (adjFriendlyIds.size > 0) {
-      score += mergedSize * 5.2;
-      if (adjFriendlyIds.size >= 2) {
-        score += 4.5 * (adjFriendlyIds.size - 1); // bonus for bridging separate areas
-      }
+    owner[m] = 0;
+    const myMinVal = 1 - oppBestVal;
+    ply2.push({ idx: m, reply: oppBestReply, v2: myMinVal, score: myMinVal });
+  }
+
+  ply2.sort((a, b) => b.score - a.score);
+
+  // Penultimate move (1 left for me, 1 left for opp): confirm top 5 (m, r*) pairs via exact rollouts
+  if (markersLeftMe === 1 && markersLeftOpp === 1 && ply2.length > 1) {
+    const topN = Math.min(5, ply2.length);
+    const boards = [];
+    for (let i = 0; i < topN; i++) {
+      const o = owner.slice();
+      o[ply2[i].idx] = me;
+      if (ply2[i].reply !== -1) o[ply2[i].reply] = opp;
+      boards.push({ owner: o, me });
     }
-
-    // 2. Evaluate enemy adjacency clash geometry
-    if (maxAdjOppSize > 0) {
-      if (mergedSize > maxAdjOppSize) {
-        // Bordering a smaller enemy area generates immediate clash points
-        score += 6.5 + (mergedSize - maxAdjOppSize) * 2.2;
-      } else if (mergedSize === maxAdjOppSize) {
-        // Mild upside when contesting evenly (ties go to attacker)
-        score += 1.4;
-      } else {
-        // Avoid feeding a smaller territory directly into a bigger opponent cluster
-        score -= 5.0 + (maxAdjOppSize - mergedSize) * 2.5;
-      }
-    }
-
-    // 3. Friendly distance-2 proximity (keeps future merges easy when not yet touching)
-    for (let m = 0; m < myMarkers.length; m++) {
-      const d = hexDistance(coord, myMarkers[m]);
-      if (d === 2) score += 1.25;
-      else if (d === 3) score += 0.35;
-    }
-
-    // 4. Open growth room within distance 1 and distance 2
-    const seenDist2 = new Set([key]);
-    let openD1 = 0;
-    let openD2 = 0;
-    for (let n = 0; n < neighbors.length; n++) {
-      const nKey = neighbors[n];
-      seenDist2.add(nKey);
-      if (state.cells.get(nKey) === null) openD1 += 1;
-      const n2s = state.neighborMap.get(nKey);
-      for (let m = 0; m < n2s.length; m++) {
-        const n2Key = n2s[m];
-        if (!seenDist2.has(n2Key)) {
-          seenDist2.add(n2Key);
-          if (state.cells.get(n2Key) === null) openD2 += 1;
-        }
-      }
-    }
-    score += openD1 * 0.65 + openD2 * 0.25;
-
-    // 5. Centrality and degree
-    score += neighbors.length * 1.1;
-    score += (state.radius - hexDistance(coord, center)) * 0.7;
-
-    // Small organic jitter so games vary naturally
-    score += rng() * 0.35;
-
-    if (score > bestScore) {
-      bestScore = score;
-      bestKey = key;
+    const remainingMs = timeBudgetMs - (nowMs() - start);
+    if (remainingMs > 8 || (options.rolloutsPerCandidate && options.rolloutsPerCandidate > 0)) {
+      const winIdx = selectViaExactRollouts(
+        board,
+        boards,
+        Math.max(8, remainingMs),
+        options.rolloutsPerCandidate || 0,
+        rng
+      );
+      return board.idxToKey[ply2[winIdx].idx];
     }
   }
 
-  return bestKey;
+  // Deeper lookahead: 3rd-ply follow-up for top 5 candidates within time budget
+  if (markersLeftMe >= 2 && options.usePly3 !== false) {
+    const top3Count = Math.min(5, ply2.length);
+    for (let i = 0; i < top3Count; i++) {
+      if (nowMs() - start >= timeBudgetMs && i >= 2) break;
+      const cand = ply2[i];
+      if (cand.reply === -1) continue;
+      owner[cand.idx] = me;
+      owner[cand.reply] = opp;
+
+      let bestFollow = -Infinity;
+      for (let m2 = 0; m2 < board.n; m2++) {
+        if (owner[m2] !== 0) continue;
+        owner[m2] = me;
+        const v3 = evalBoardValue(board, owner, me, TRAINED_MLP, sharedFeatBuf, featScratch);
+        owner[m2] = 0;
+        if (v3 > bestFollow) bestFollow = v3;
+      }
+
+      owner[cand.reply] = 0;
+      owner[cand.idx] = 0;
+      if (bestFollow > -Infinity) {
+        cand.score = 0.45 * cand.v2 + 0.55 * bestFollow;
+      }
+    }
+    ply2.sort((a, b) => b.score - a.score);
+  }
+
+  return board.idxToKey[ply2[0].idx];
 }

@@ -17,7 +17,7 @@ const SPEED_MS = {
   8: 20,
 };
 
-const AI_DELAY_MS = 320;
+const AI_DELAY_MS = 180;
 
 const dom = {
   selectMode: document.getElementById('select-mode'),
@@ -94,11 +94,13 @@ const renderer = new BoardRenderer(dom.hexBoard, {
 });
 
 function isAIMode() {
-  return state.mode === 'ai-tactical' || state.mode === 'ai-random';
+  return state.mode === 'ai-trained' || state.mode === 'ai-fast' || state.mode === 'ai-random';
 }
 
 function getAIDifficulty() {
-  return state.mode === 'ai-random' ? 'random' : 'tactical';
+  if (state.mode === 'ai-random') return 'random';
+  if (state.mode === 'ai-fast') return 'fast';
+  return 'trained';
 }
 
 function getPlayerNames() {
@@ -108,7 +110,10 @@ function getPlayerNames() {
   if (state.mode === 'ai-random') {
     return { 1: 'You', 2: 'Random AI' };
   }
-  return { 1: 'You', 2: 'Tactical AI' };
+  if (state.mode === 'ai-fast') {
+    return { 1: 'You', 2: 'Fast AI' };
+  }
+  return { 1: 'You', 2: 'Trained AI' };
 }
 
 function clearTimers() {

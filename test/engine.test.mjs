@@ -12,6 +12,12 @@ import {
   stepTick,
 } from '../js/engine.js';
 import { chooseAIMove } from '../js/ai.js';
+import {
+  createSimScratch,
+  fastAutoFight,
+  getFastBoard,
+  stateToOwnerArray,
+} from '../js/fast-sim.js';
 
 function mulberry32(seed) {
   let a = seed >>> 0;
@@ -235,6 +241,47 @@ test('expanding into own territory is a strict no-op', () => {
   assert.equal(state.stats.clashes, 0);
 });
 
+test('fastAutoFight matches engine.js runToCompletion statistically', () => {
+  const state = createGame({ preset: 'standard' });
+  const p1Coords = ['0,0', '1,0', '2,0', '-1,0', '-2,0'];
+  const p2Coords = ['0,1', '1,1', '0,2', '-1,2', '1,-1'];
+  for (const k of p1Coords) {
+    state.cells.set(k, 1);
+    state.filledCells += 1;
+  }
+  for (const k of p2Coords) {
+    state.cells.set(k, 2);
+    state.filledCells += 1;
+  }
+  state.phase = 'fighting';
+
+  const rng = mulberry32(555);
+  const N = 300;
+  let engWins1 = 0;
+  for (let i = 0; i < N; i++) {
+    const clone = createGame({ preset: 'standard' });
+    clone.cells = new Map(state.cells);
+    clone.filledCells = state.filledCells;
+    clone.phase = 'fighting';
+    const summary = runToCompletion(clone, rng);
+    if (summary.winner === 1) engWins1 += 1;
+  }
+
+  const board = getFastBoard(4);
+  const owner = stateToOwnerArray(state, board);
+  const scratch = createSimScratch(board.n);
+  let fastWins1 = 0;
+  for (let i = 0; i < N; i++) {
+    const diff = fastAutoFight(board, owner, (i + 1) * 2654435761, scratch);
+    if (diff > 0) fastWins1 += 1;
+  }
+
+  const engRate = engWins1 / N;
+  const fastRate = fastWins1 / N;
+  console.log(`Equivalence check (${N}g): engine=${(engRate * 100).toFixed(1)}% vs fastAutoFight=${(fastRate * 100).toFixed(1)}%`);
+  assert.ok(Math.abs(engRate - fastRate) < 0.1, `Expected rates within 10%, got ${engRate} vs ${fastRate}`);
+});
+
 test('Monte Carlo full games terminate with full boards and consistent stats', () => {
   const rng = mulberry32(1337);
   const presets = ['small', 'standard', 'large'];
@@ -243,7 +290,7 @@ test('Monte Carlo full games terminate with full boards and consistent stats', (
     for (let g = 0; g < 20; g++) {
       const state = createGame({ preset });
       while (state.phase === 'prep') {
-        const move = chooseAIMove(state, 'tactical', rng);
+        const move = chooseAIMove(state, 'fast', rng);
         const res = placeMarker(state, move);
         assert.equal(res.ok, true);
       }
@@ -256,7 +303,6 @@ test('Monte Carlo full games terminate with full boards and consistent stats', (
       assert.equal(summary.scores[2], summary.stats.wins[2]);
       assert.ok(summary.winner === 0 || summary.winner === 1 || summary.winner === 2);
 
-      // Verify zero empty cells remain
       for (const owner of state.cells.values()) {
         assert.ok(owner === 1 || owner === 2);
       }
@@ -264,30 +310,87 @@ test('Monte Carlo full games terminate with full boards and consistent stats', (
   }
 });
 
-test('tactical AI outperforms random AI in benchmark matches', () => {
+test('trained AI and fast AI beat random AI decisively with low move latency', () => {
   const rng = mulberry32(9001);
-  const games = 100;
-  let tacticalWins = 0;
-  let randomWins = 0;
-  let draws = 0;
 
-  for (let g = 0; g < games; g++) {
-    const state = createGame({ preset: 'standard' });
-    const tacticalPlayer = g % 2 === 0 ? 1 : 2;
-
-    while (state.phase === 'prep') {
-      const diff = state.currentPlayer === tacticalPlayer ? 'tactical' : 'random';
-      const move = chooseAIMove(state, diff, rng);
-      const res = placeMarker(state, move);
-      assert.equal(res.ok, true);
+  // Fast AI vs Random AI (100 games)
+  {
+    let fastWins = 0;
+    let randomWins = 0;
+    let draws = 0;
+    for (let g = 0; g < 100; g++) {
+      const state = createGame({ preset: 'standard' });
+      const aiPlayer = g % 2 === 0 ? 1 : 2;
+      while (state.phase === 'prep') {
+        const diff = state.currentPlayer === aiPlayer ? 'fast' : 'random';
+        const move = chooseAIMove(state, diff, rng);
+        assert.equal(placeMarker(state, move).ok, true);
+      }
+      const summary = runToCompletion(state, rng);
+      if (summary.winner === aiPlayer) fastWins += 1;
+      else if (summary.winner === 0) draws += 1;
+      else randomWins += 1;
     }
-
-    const summary = runToCompletion(state, rng);
-    if (summary.winner === tacticalPlayer) tacticalWins += 1;
-    else if (summary.winner === 0) draws += 1;
-    else randomWins += 1;
+    const pct = ((fastWins + draws * 0.5) / 100) * 100;
+    console.log(`Fast AI vs Random (100g): ${fastWins}W - ${randomWins}L - ${draws}D (${pct.toFixed(1)}%)`);
+    assert.ok(pct > 80, `Expected Fast AI > 80% vs Random, got ${pct.toFixed(1)}%`);
   }
 
-  console.log(`Benchmark (100 games): Tactical ${tacticalWins}W - ${randomWins}L - ${draws}D`);
-  assert.ok(tacticalWins > randomWins, `Expected tactical (${tacticalWins}) > random (${randomWins})`);
+  // Trained AI vs Random AI (60 games) + latency check
+  {
+    let trainedWins = 0;
+    let randomWins = 0;
+    let draws = 0;
+    let totalMs = 0;
+    let moves = 0;
+    for (let g = 0; g < 60; g++) {
+      const state = createGame({ preset: 'standard' });
+      const aiPlayer = g % 2 === 0 ? 1 : 2;
+      while (state.phase === 'prep') {
+        if (state.currentPlayer === aiPlayer) {
+          const t0 = performance.now();
+          const move = chooseAIMove(state, 'trained', rng, { timeBudgetMs: 40 });
+          totalMs += performance.now() - t0;
+          moves += 1;
+          assert.equal(placeMarker(state, move).ok, true);
+        } else {
+          const move = chooseAIMove(state, 'random', rng);
+          assert.equal(placeMarker(state, move).ok, true);
+        }
+      }
+      const summary = runToCompletion(state, rng);
+      if (summary.winner === aiPlayer) trainedWins += 1;
+      else if (summary.winner === 0) draws += 1;
+      else randomWins += 1;
+    }
+    const pct = ((trainedWins + draws * 0.5) / 60) * 100;
+    const avgMs = totalMs / moves;
+    console.log(`Trained AI vs Random (60g): ${trainedWins}W - ${randomWins}L - ${draws}D (${pct.toFixed(1)}%, avg ${avgMs.toFixed(1)}ms/move)`);
+    assert.ok(pct > 90, `Expected Trained AI > 90% vs Random, got ${pct.toFixed(1)}%`);
+    assert.ok(avgMs < 80, `Expected Trained AI < 80ms/move on Standard, got ${avgMs.toFixed(1)}ms`);
+  }
+
+  // Latency check on Large (91)
+  {
+    let totalMs = 0;
+    let moves = 0;
+    for (let g = 0; g < 4; g++) {
+      const state = createGame({ preset: 'large' });
+      while (state.phase === 'prep') {
+        if (state.currentPlayer === 1) {
+          const t0 = performance.now();
+          const move = chooseAIMove(state, 'trained', rng, { timeBudgetMs: 45 });
+          totalMs += performance.now() - t0;
+          moves += 1;
+          assert.equal(placeMarker(state, move).ok, true);
+        } else {
+          const move = chooseAIMove(state, 'fast', rng);
+          assert.equal(placeMarker(state, move).ok, true);
+        }
+      }
+    }
+    const avgMs = totalMs / moves;
+    console.log(`Trained AI Large (91) latency: avg ${avgMs.toFixed(1)}ms/move`);
+    assert.ok(avgMs < 120, `Expected Trained AI < 120ms/move on Large, got ${avgMs.toFixed(1)}ms`);
+  }
 });
