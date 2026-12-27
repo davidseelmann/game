@@ -63,6 +63,11 @@
   --p2-lo: #0d7db8;
   --p2-lip: #06446e;
 
+  --p3-hi: #8eff5e;
+  --p3-mid: #29cc48;
+  --p3-lo: #11852a;
+  --p3-lip: #074d17;
+
   /* Typography */
   --font-display: "Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif;
   --font-body: "Nunito", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -2249,6 +2254,216 @@ kbd {
   .verdict-substrip { font-size: 0.6rem; }
   .btn-dock-side, .dock-status-pill { min-height: 40px; }
   .btn-play-again { min-height: 42px; font-size: 0.94rem; }
+}
+
+/* =========================================================
+   3-PLAYER MODE (YOU + 2 COMPUTERS) EMERALD-LIME & LAYOUT
+   ========================================================= */
+.flank-p3 {
+  background: linear-gradient(180deg, #1d5e38 0%, #113b24 56%, #0a2417 100%);
+  box-shadow:
+    inset 0 2.5px 0 rgba(162, 255, 132, 0.34),
+    0 6px 0 #05140c,
+    0 12px 24px rgba(4, 8, 20, 0.55);
+}
+
+.swatch-p3 { background: linear-gradient(135deg, var(--p3-hi), var(--p3-lo)); }
+
+.emblem-p3 { transform: translateX(-50%) rotate(4deg); }
+
+.flank-p3 .pip.is-filled {
+  background: linear-gradient(135deg, #e5ffd4 0%, var(--p3-hi) 38%, var(--p3-mid) 72%, var(--p3-lo) 100%);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.78), 0 0 8px rgba(108, 255, 92, 0.85), 0 2px 0 var(--p3-lip);
+  transform: rotate(45deg) scale(1.14);
+}
+
+.flank-p3 .turn-ribbon {
+  background: linear-gradient(180deg, #98ff70, #2cd14b, #118228);
+  box-shadow: 0 3px 0 var(--p3-lip), 0 6px 12px rgba(0, 0, 0, 0.5);
+}
+
+.turn-toast.is-p3 {
+  background: linear-gradient(180deg, #9bff70 0%, #27c746 58%, #0e7a24 100%);
+  border-color: #101f14;
+}
+
+.verdict-swatch.is-p3 { background: linear-gradient(135deg, var(--p3-hi), var(--p3-lo)); }
+
+.hex-depth.is-p3 { fill: #074716; }
+
+.hex-cell.is-p3 .hex-poly {
+  fill: url(#grad-p3);
+  stroke: #0c5e1f;
+  stroke-width: 1.8;
+}
+
+.seed-halo.is-p3 { fill: #a8ff8c; }
+.seed-diamond-outer.is-p3 { fill: url(#grad-gem-p3); }
+.area-badge-bg.is-p3 { fill: url(#grad-badge-p3); }
+
+.fx-tile-pop.is-p3 { fill: #9eff78; stroke: #e6ffda; }
+.fx-place-ring.is-p3 { stroke: #9eff78; }
+.fx-edge-spark.is-p3 { stroke: #a8ff8c; }
+
+/* Desktop 3P Stage: P1 left, Board center, P2+P3 stacked right */
+.app-shell.is-3p .stage {
+  grid-template-columns: minmax(176px, 214px) minmax(0, 1fr) minmax(176px, 214px);
+  grid-template-rows: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 28px 18px;
+  align-items: center;
+}
+
+.app-shell.is-3p #flank-p1 {
+  grid-column: 1;
+  grid-row: 1 / 3;
+}
+
+.app-shell.is-3p .board-hero {
+  grid-column: 2;
+  grid-row: 1 / 3;
+}
+
+.app-shell.is-3p #flank-p2 {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: end;
+}
+
+.app-shell.is-3p #flank-p3 {
+  grid-column: 3;
+  grid-row: 2;
+  align-self: start;
+}
+
+.app-shell.is-3p .flank {
+  padding: 20px 12px 12px;
+  gap: 6px;
+}
+
+.app-shell.is-3p .flank-score {
+  font-size: 2.35rem;
+}
+
+/* Mobile 3P Zero-Scroll Stage: 3 compact cards across top + full board below */
+@media (max-width: 900px) {
+  .app-shell.is-3p .stage {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 6px 6px;
+    padding-top: 22px;
+    align-items: stretch;
+  }
+
+  .app-shell.is-3p .vs-badge {
+    display: none;
+  }
+
+  .app-shell.is-3p #flank-p1,
+  .app-shell.is-3p #flank-p2,
+  .app-shell.is-3p #flank-p3 {
+    grid-column: auto;
+    grid-row: auto;
+    align-self: stretch;
+  }
+
+  .app-shell.is-3p .board-hero {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .app-shell.is-3p .flank {
+    padding: 13px 4px 7px;
+    gap: 3px;
+    border-radius: 14px;
+    border-width: 2.5px;
+  }
+
+  .app-shell.is-3p .flank-emblem-pop {
+    top: -17px;
+  }
+
+  .app-shell.is-3p .flank-emblem-pop svg {
+    width: 30px;
+    height: 30px;
+  }
+
+  .app-shell.is-3p .flank-head {
+    gap: 4px;
+  }
+
+  .app-shell.is-3p .swatch {
+    width: 8px;
+    height: 8px;
+    border-width: 1.5px;
+  }
+
+  .app-shell.is-3p .flank-name {
+    font-size: 0.62rem;
+  }
+
+  .app-shell.is-3p .flank-score-wrap {
+    padding: 2px 4px;
+    border-radius: 9px;
+  }
+
+  .app-shell.is-3p .flank-score {
+    font-size: 1.52rem;
+  }
+
+  .app-shell.is-3p .score-caption {
+    display: none;
+  }
+
+  .app-shell.is-3p .flank-stats-bar {
+    font-size: 0.52rem;
+    padding: 2px 3px;
+    gap: 3px;
+    border-radius: 8px;
+  }
+
+  .app-shell.is-3p .stat-item {
+    gap: 2px;
+  }
+
+  .app-shell.is-3p .stat-item strong {
+    font-size: 0.66rem;
+  }
+
+  .app-shell.is-3p .pip-row {
+    gap: 3.5px;
+    min-height: 11px;
+  }
+
+  .app-shell.is-3p .pip {
+    width: 7px;
+    height: 7px;
+    border-width: 1.4px;
+  }
+
+  .app-shell.is-3p .turn-ribbon {
+    bottom: -9px;
+    font-size: 0.52rem;
+    padding: 1.5px 6px;
+  }
+
+  .app-shell.is-3p .panel-rivet {
+    width: 5px;
+    height: 5px;
+  }
+}
+
+@media (max-width: 900px) and (max-height: 700px) {
+  .app-shell.is-3p .stage {
+    padding-top: 18px;
+  }
+
+  .app-shell.is-3p .flank {
+    padding: 11px 4px 6px;
+  }
+
+  .app-shell.is-3p .flank-score {
+    font-size: 1.34rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -62,7 +62,7 @@ export function stateToOwnerArray(state, board = getFastBoard(state.radius)) {
   const owner = new Uint8Array(board.n);
   for (let i = 0; i < board.n; i++) {
     const val = state.cells.get(board.idxToKey[i]);
-    if (val === 1 || val === 2) owner[i] = val;
+    if (val >= 1 && val <= 3) owner[i] = val;
   }
   return owner;
 }
@@ -212,6 +212,126 @@ export function fastAutoFight(board, initialOwner, seed, scratch = createSimScra
   }
 
   return score1 - score2;
+}
+
+/**
+ * Rule-faithful multi-player (2, 3, or more) Per-Area Activation auto-fight simulator.
+ * Returns an Int32Array of scores indexed by player number (scores[1..numPlayers]).
+ */
+export function fastAutoFightMulti(board, initialOwner, numPlayers, seed, scratch = createSimScratch(board.n)) {
+  const n = board.n;
+  const adj = board.adj;
+  const deg = board.deg;
+  const { owner, parent, size, head, next, count, roots, members, rootStart } = scratch;
+
+  owner.set(initialOwner);
+  let filled = 0;
+
+  for (let i = 0; i < n; i++) {
+    parent[i] = i;
+    size[i] = 1;
+    if (owner[i] !== 0) filled++;
+  }
+
+  const find = (x) => {
+    while (parent[x] !== x) {
+      parent[x] = parent[parent[x]];
+      x = parent[x];
+    }
+    return x;
+  };
+
+  const union = (a, b) => {
+    let ra = find(a);
+    let rb = find(b);
+    if (ra === rb) return;
+    if (size[ra] < size[rb]) {
+      const tmp = ra;
+      ra = rb;
+      rb = tmp;
+    }
+    parent[rb] = ra;
+    size[ra] += size[rb];
+  };
+
+  for (let i = 0; i < n; i++) {
+    const o = owner[i];
+    if (o === 0) continue;
+    const ns = adj[i];
+    for (let j = 0; j < ns.length; j++) {
+      const v = ns[j];
+      if (v > i && owner[v] === o) union(i, v);
+    }
+  }
+
+  let s = (seed | 0) || 0x9e3779b9;
+  const nextRand = () => {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    return s >>> 0;
+  };
+
+  const scores = new Int32Array(numPlayers + 1);
+
+  while (filled < n) {
+    head.fill(-1);
+    let numRoots = 0;
+
+    for (let i = 0; i < n; i++) {
+      if (owner[i] === 0) continue;
+      const r = find(i);
+      if (head[r] === -1) {
+        roots[numRoots++] = r;
+        count[r] = 0;
+      }
+      next[i] = head[r];
+      head[r] = i;
+      count[r]++;
+    }
+
+    if (numRoots === 0) break;
+
+    let pos = 0;
+    for (let k = 0; k < numRoots; k++) {
+      const r = roots[k];
+      rootStart[r] = pos;
+      for (let u = head[r]; u !== -1; u = next[u]) {
+        members[pos++] = u;
+      }
+    }
+
+    for (let k = numRoots - 1; k > 0; k--) {
+      const j = nextRand() % (k + 1);
+      const tmp = roots[k];
+      roots[k] = roots[j];
+      roots[j] = tmp;
+    }
+
+    for (let k = 0; k < numRoots && filled < n; k++) {
+      const r = roots[k];
+      const len = count[r];
+      const from = members[rootStart[r] + (nextRand() % len)];
+      const p = owner[from];
+      const to = adj[from][nextRand() % deg[from]];
+      const tOwner = owner[to];
+
+      if (tOwner === 0) {
+        owner[to] = p;
+        filled++;
+        const ns = adj[to];
+        for (let j = 0; j < ns.length; j++) {
+          if (owner[ns[j]] === p) union(to, ns[j]);
+        }
+      } else if (tOwner !== p) {
+        const aSize = size[find(from)];
+        const dSize = size[find(to)];
+        scores[aSize >= dSize ? p : tOwner]++;
+      }
+    }
+  }
+
+  return scores;
 }
 
 /**

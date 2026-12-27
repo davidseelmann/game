@@ -9,11 +9,20 @@ export const PRESETS = Object.freeze({
   large: Object.freeze({ id: 'large', label: 'Large (91)', radius: 5, markersPerPlayer: 7 }),
 });
 
+function createPlayerMap(numPlayers, initial = 0) {
+  const map = {};
+  for (let p = 1; p <= numPlayers; p++) {
+    map[p] = initial;
+  }
+  return map;
+}
+
 /**
  * Create a new HexClash game state.
  */
-export function createGame({ preset = 'standard', mode = 'ai-tactical' } = {}) {
+export function createGame({ preset = 'standard', mode = 'ai-tactical', numPlayers } = {}) {
   const config = PRESETS[preset] || PRESETS.standard;
+  const playerCount = numPlayers ?? (mode === 'ai-3p' ? 3 : 2);
   const coords = generateBoard(config.radius);
   const coordMap = new Map();
   const validKeys = new Set();
@@ -34,6 +43,7 @@ export function createGame({ preset = 'standard', mode = 'ai-tactical' } = {}) {
     preset: config.id,
     radius: config.radius,
     markersPerPlayer: config.markersPerPlayer,
+    numPlayers: playerCount,
     mode,
     coords,
     coordMap,
@@ -43,12 +53,12 @@ export function createGame({ preset = 'standard', mode = 'ai-tactical' } = {}) {
     seedKeys: new Set(),
     phase: 'prep', // 'prep' | 'fighting' | 'finished'
     currentPlayer: 1,
-    markersPlaced: { 1: 0, 2: 0 },
-    scores: { 1: 0, 2: 0 },
+    markersPlaced: createPlayerMap(playerCount, 0),
+    scores: createPlayerMap(playerCount, 0),
     stats: {
       clashes: 0,
-      wins: { 1: 0, 2: 0 },
-      tieWins: { 1: 0, 2: 0 },
+      wins: createPlayerMap(playerCount, 0),
+      tieWins: createPlayerMap(playerCount, 0),
       selfMoves: 0,
       expansions: 0,
       merges: 0,
@@ -56,7 +66,7 @@ export function createGame({ preset = 'standard', mode = 'ai-tactical' } = {}) {
     tick: 0,
     round: 0,
     activationQueue: [],
-    winner: null, // null | 1 | 2 | 0 (draw)
+    winner: null, // null | 1 | 2 | 3 | 0 (draw)
     totalCells: coords.length,
     filledCells: 0,
   };
@@ -116,11 +126,16 @@ export function placeMarker(state, key) {
     };
   }
 
-  const bothFull =
-    state.markersPlaced[1] >= state.markersPerPlayer &&
-    state.markersPlaced[2] >= state.markersPerPlayer;
+  const n = state.numPlayers || 2;
+  let allFull = true;
+  for (let p = 1; p <= n; p++) {
+    if (state.markersPlaced[p] < state.markersPerPlayer) {
+      allFull = false;
+      break;
+    }
+  }
 
-  if (bothFull) {
+  if (allFull) {
     state.phase = 'fighting';
     return {
       ok: true,
@@ -131,9 +146,12 @@ export function placeMarker(state, key) {
     };
   }
 
-  const other = 3 - player;
-  if (state.markersPlaced[other] < state.markersPerPlayer) {
-    state.currentPlayer = other;
+  for (let offset = 1; offset <= n; offset++) {
+    const candidate = ((player - 1 + offset) % n) + 1;
+    if (state.markersPlaced[candidate] < state.markersPerPlayer) {
+      state.currentPlayer = candidate;
+      break;
+    }
   }
 
   return {
@@ -150,10 +168,11 @@ export function placeMarker(state, key) {
  * Returns { cellToAreaId, areas, largestByPlayer, countByPlayer }.
  */
 export function computeAreas(state) {
+  const n = state.numPlayers || 2;
   const cellToAreaId = new Map();
   const areas = [];
-  const largestByPlayer = { 1: 0, 2: 0 };
-  const countByPlayer = { 1: 0, 2: 0 };
+  const largestByPlayer = createPlayerMap(n, 0);
+  const countByPlayer = createPlayerMap(n, 0);
 
   for (const [startKey, owner] of state.cells.entries()) {
     if (owner === null || cellToAreaId.has(startKey)) continue;
@@ -216,9 +235,10 @@ export function computeAreas(state) {
  * Counts owned hexes per player.
  */
 export function countOwnedHexes(state) {
-  const counts = { 1: 0, 2: 0 };
+  const n = state.numPlayers || 2;
+  const counts = createPlayerMap(n, 0);
   for (const owner of state.cells.values()) {
-    if (owner === 1 || owner === 2) counts[owner] += 1;
+    if (owner !== null && owner >= 1 && owner <= n) counts[owner] += 1;
   }
   return counts;
 }
@@ -262,13 +282,13 @@ export function stepTick(state, rng = Math.random) {
 
   const activation = state.activationQueue.shift();
   const activePlayer = activation.player;
-  const opponent = 3 - activePlayer;
   const ownedKeys = activation.cells;
 
   const fromKey = ownedKeys[Math.floor(rng() * ownedKeys.length)];
   const neighbors = state.neighborMap.get(fromKey);
   const toKey = neighbors[Math.floor(rng() * neighbors.length)];
   const targetOwner = state.cells.get(toKey);
+  const defenderPlayer = targetOwner;
 
   state.tick += 1;
 
@@ -334,7 +354,7 @@ export function stepTick(state, rng = Math.random) {
 
   const attackerWins = attackerSize >= defenderSize;
   const isTieWin = attackerSize === defenderSize;
-  const pointWinner = attackerWins ? activePlayer : opponent;
+  const pointWinner = attackerWins ? activePlayer : defenderPlayer;
 
   state.scores[pointWinner] += 1;
   state.stats.clashes += 1;
@@ -362,13 +382,19 @@ export function stepTick(state, rng = Math.random) {
 
 function finalizeGame(state) {
   state.phase = 'finished';
-  if (state.scores[1] > state.scores[2]) {
-    state.winner = 1;
-  } else if (state.scores[2] > state.scores[1]) {
-    state.winner = 2;
-  } else {
-    state.winner = 0; // Draw
+  const n = state.numPlayers || 2;
+  let maxScore = -Infinity;
+  let winners = [];
+  for (let p = 1; p <= n; p++) {
+    const sc = state.scores[p];
+    if (sc > maxScore) {
+      maxScore = sc;
+      winners = [p];
+    } else if (sc === maxScore) {
+      winners.push(p);
+    }
   }
+  state.winner = winners.length === 1 ? winners[0] : 0; // Draw when tied for first
 }
 
 /**

@@ -19,7 +19,21 @@
     href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800;900&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="./styles.css?v=20261227-6" />
+  <script type="importmap">
+    {
+      "imports": {
+        "./js/engine.js": "./js/engine.js?v=20261227-7",
+        "./js/ai.js": "./js/ai.js?v=20261227-7",
+        "./js/ai-weights.js": "./js/ai-weights.js?v=20261227-7",
+        "./js/fast-sim.js": "./js/fast-sim.js?v=20261227-7",
+        "./js/elo.js": "./js/elo.js?v=20261227-7",
+        "./js/hex.js": "./js/hex.js?v=20261227-7",
+        "./js/renderer.js": "./js/renderer.js?v=20261227-7",
+        "./js/juice.js": "./js/juice.js?v=20261227-7"
+      }
+    }
+  </script>
+  <link rel="stylesheet" href="./styles.css?v=20261227-7" />
 </head>
 <body>
   <!-- Rich Deep Twilight-Slate Tabletop Arena Atmosphere -->
@@ -94,6 +108,7 @@
               <option value="ai-trained" selected>vs Computer</option>
               <option value="ai-fast">vs Fast Computer</option>
               <option value="ai-random">vs Random Computer</option>
+              <option value="ai-3p">3P (2 Computers)</option>
               <option value="local-2p">2P Local</option>
             </select>
           </label>
@@ -228,6 +243,45 @@
         <div id="pips-p2" class="pip-row" aria-label="Player 2 markers placed"></div>
 
         <span id="turn-ribbon-p2" class="turn-ribbon text-stroke" hidden>THINKING...</span>
+      </aside>
+
+      <!-- Player 3 Clash Card (COMPUTER 2 — Vibrant Emerald-Lime) -->
+      <aside id="flank-p3" class="flank flank-p3 is-inactive" aria-label="Player 3 status" hidden>
+        <span class="panel-rivet rv-tl" aria-hidden="true"></span>
+        <span class="panel-rivet rv-tr" aria-hidden="true"></span>
+        <span class="panel-rivet rv-bl" aria-hidden="true"></span>
+        <span class="panel-rivet rv-br" aria-hidden="true"></span>
+
+        <!-- Overlapping Emerald-Lime Star Shield Avatar -->
+        <div class="flank-emblem-pop emblem-p3" aria-hidden="true">
+          <svg viewBox="0 0 56 56" width="52" height="52" fill="none">
+            <path d="M28 4L48 11.5V26.5C48 38.6 39.2 48.2 28 52.5C16.8 48.2 8 38.6 8 26.5V11.5L28 4Z" fill="#29CC48" stroke="#161214" stroke-width="3.6" stroke-linejoin="round"/>
+            <path d="M28 8.8L43.2 14.5V26C43.2 35.6 36.4 43.4 28 47C19.6 43.4 12.8 35.6 12.8 26V14.5L28 8.8Z" fill="#11852A"/>
+            <path d="M28 8.8L43.2 14.5V21C36.8 18.8 19.2 18.8 12.8 21V14.5L28 8.8Z" fill="#A8FF8C" opacity="0.62"/>
+            <polygon points="28,15 31.6,22.4 39.6,23.5 33.8,29.1 35.2,37 28,33.2 20.8,37 22.2,29.1 16.4,23.5 24.4,22.4" fill="#FFF066" stroke="#161214" stroke-width="2.2" stroke-linejoin="round"/>
+            <polygon points="28,18.4 30.1,23.1 35.2,23.8 28,28" fill="#FFFFFF" opacity="0.65"/>
+          </svg>
+        </div>
+
+        <div class="flank-head">
+          <span class="swatch swatch-p3" aria-hidden="true"></span>
+          <span id="label-p3" class="flank-name text-stroke">Computer 2</span>
+        </div>
+
+        <div class="flank-score-wrap">
+          <div id="score-p3" class="flank-score text-stroke-lg">0</div>
+          <span class="score-caption">POINTS</span>
+        </div>
+
+        <div class="flank-stats-bar">
+          <span class="stat-item"><strong id="hexes-p3" class="text-stroke">0</strong> <span id="hexes-label-p3">Tiles</span></span>
+          <span class="stat-dot" aria-hidden="true">•</span>
+          <span class="stat-item"><strong id="areas-p3" class="text-stroke">0</strong> <span id="areas-label-p3">Areas</span></span>
+        </div>
+
+        <div id="pips-p3" class="pip-row" aria-label="Player 3 markers placed"></div>
+
+        <span id="turn-ribbon-p3" class="turn-ribbon text-stroke" hidden>THINKING...</span>
       </aside>
     </main>
 
@@ -424,6 +478,6 @@
   <!-- Dedicated Particle & Flying Star Overlay -->
   <div id="fx-overlay" class="fx-overlay" aria-hidden="true"></div>
 
-  <script type="module" src="./js/main.js?v=20261227-6"></script>
+  <script type="module" src="./js/main.js?v=20261227-7"></script>
 </body>
 </html>

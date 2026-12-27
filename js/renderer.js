@@ -124,6 +124,11 @@ export class BoardRenderer {
         ['48%', '#19BAE8'],
         ['100%', '#0B74AD'],
       ], true),
+      mkGrad('grad-p3', '-260', '-260', '260', '260', [
+        ['0%', '#8EFF5E'],
+        ['48%', '#29CC48'],
+        ['100%', '#11852A'],
+      ], true),
       mkGrad('grad-gold', '0%', '0%', '0%', '100%', [
         ['0%', '#FFF380'],
         ['55%', '#FFC11A'],
@@ -139,6 +144,11 @@ export class BoardRenderer {
         ['56%', '#13A8DC'],
         ['100%', '#08649C'],
       ]),
+      mkGrad('grad-badge-p3', '0%', '0%', '0%', '100%', [
+        ['0%', '#7CFF5B'],
+        ['56%', '#21B83E'],
+        ['100%', '#0D7022'],
+      ]),
       mkGrad('grad-gem-p1', '0%', '0%', '100%', '100%', [
         ['0%', '#FFF6A3'],
         ['52%', '#FF9E3D'],
@@ -148,6 +158,11 @@ export class BoardRenderer {
         ['0%', '#E0FCFF'],
         ['52%', '#52E8FF'],
         ['100%', '#0C88C4'],
+      ]),
+      mkGrad('grad-gem-p3', '0%', '0%', '100%', '100%', [
+        ['0%', '#E2FFD4'],
+        ['52%', '#6BFF57'],
+        ['100%', '#128F2C'],
       ])
     );
 
@@ -235,7 +250,7 @@ export class BoardRenderer {
       maxY = Math.max(maxY, pos.y + this.hexSize);
     }
 
-    for (const id of ['grad-p1', 'grad-p2']) {
+    for (const id of ['grad-p1', 'grad-p2', 'grad-p3']) {
       const grad = this.svg.querySelector(`#${id}`);
       if (grad) {
         grad.setAttribute('x1', minX.toFixed(1));
@@ -360,7 +375,12 @@ export class BoardRenderer {
       this.initBoard(state);
     }
 
-    const previewColor = state.currentPlayer === 1 ? '#FF8B4D' : '#5CEBFF';
+    const previewColor =
+      state.currentPlayer === 1
+        ? '#FF8B4D'
+        : state.currentPlayer === 2
+          ? '#5CEBFF'
+          : '#7CFF5B';
 
     for (const [key, owner] of state.cells.entries()) {
       const node = this.tileNodes.get(key);
@@ -370,10 +390,12 @@ export class BoardRenderer {
 
       node.group.classList.toggle('is-p1', owner === 1);
       node.group.classList.toggle('is-p2', owner === 2);
+      node.group.classList.toggle('is-p3', owner === 3);
       node.group.classList.toggle('is-legal', isLegal);
 
       node.depthPoly.classList.toggle('is-p1', owner === 1);
       node.depthPoly.classList.toggle('is-p2', owner === 2);
+      node.depthPoly.classList.toggle('is-p3', owner === 3);
 
       node.preview.setAttribute('fill', previewColor);
       node.group.setAttribute(
@@ -382,7 +404,9 @@ export class BoardRenderer {
           ? `Hex ${key}, Player 1`
           : owner === 2
             ? `Hex ${key}, Player 2`
-            : `Hex ${key}, empty`
+            : owner === 3
+              ? `Hex ${key}, Player 3`
+              : `Hex ${key}, empty`
       );
     }
 
@@ -632,7 +656,12 @@ export class BoardRenderer {
     burstInner.appendChild(
       el('polygon', {
         points: starburstPoints(0, 0, this.drawSize * 0.52, this.drawSize * 0.22, 8),
-        fill: event.pointWinner === 1 ? '#FFF066' : '#7BF0FF',
+        fill:
+          event.pointWinner === 1
+            ? '#FFF066'
+            : event.pointWinner === 2
+              ? '#7BF0FF'
+              : '#A8FF8C',
         stroke: '#14161F',
         'stroke-width': '2',
         'stroke-linejoin': 'round',

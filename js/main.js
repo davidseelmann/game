@@ -16,7 +16,7 @@ import {
   loadPlayerElo,
   savePlayerElo,
 } from './elo.js';
-import { BoardRenderer } from './renderer.js?v=20261227-6';
+import { BoardRenderer } from './renderer.js';
 import {
   bindJuicyButtons,
   bounceElement,
@@ -24,7 +24,7 @@ import {
   spawnFlyingStar,
   spawnSparkleBurst,
   spawnVictoryConfetti,
-} from './juice.js?v=20261227-6';
+} from './juice.js';
 
 const SPEED_MS = {
   1: 220,
@@ -36,7 +36,14 @@ const SPEED_MS = {
 const AI_DELAY_MS = 260;
 const RULES_SEEN_KEY = 'hexclash.rulesSeen.v1';
 
+const PLAYER_COLORS = {
+  1: { spark: '#FF9457', clash: '#FFF066', confetti: '#FF8547' },
+  2: { spark: '#61EFFF', clash: '#61EFFF', confetti: '#5CEBFF' },
+  3: { spark: '#8EFF5E', clash: '#A8FF8C', confetti: '#52F56F' },
+};
+
 const dom = {
+  appShell: document.querySelector('.app-shell'),
   selectMode: document.getElementById('select-mode'),
   selectSize: document.getElementById('select-size'),
   btnRules: document.getElementById('btn-rules'),
@@ -46,10 +53,13 @@ const dom = {
   vsBadge: document.getElementById('vs-badge'),
   flankP1: document.getElementById('flank-p1'),
   flankP2: document.getElementById('flank-p2'),
+  flankP3: document.getElementById('flank-p3'),
   labelP1: document.getElementById('label-p1'),
   labelP2: document.getElementById('label-p2'),
+  labelP3: document.getElementById('label-p3'),
   turnRibbonP1: document.getElementById('turn-ribbon-p1'),
   turnRibbonP2: document.getElementById('turn-ribbon-p2'),
+  turnRibbonP3: document.getElementById('turn-ribbon-p3'),
   eloRowP1: document.getElementById('elo-row-p1'),
   eloP1: document.getElementById('elo-p1'),
   eloDeltaP1: document.getElementById('elo-delta-p1'),
@@ -57,16 +67,22 @@ const dom = {
   eloP2: document.getElementById('elo-p2'),
   scoreP1: document.getElementById('score-p1'),
   scoreP2: document.getElementById('score-p2'),
+  scoreP3: document.getElementById('score-p3'),
   hexesP1: document.getElementById('hexes-p1'),
   hexesP2: document.getElementById('hexes-p2'),
+  hexesP3: document.getElementById('hexes-p3'),
   hexesLabelP1: document.getElementById('hexes-label-p1'),
   hexesLabelP2: document.getElementById('hexes-label-p2'),
+  hexesLabelP3: document.getElementById('hexes-label-p3'),
   areasP1: document.getElementById('areas-p1'),
   areasP2: document.getElementById('areas-p2'),
+  areasP3: document.getElementById('areas-p3'),
   areasLabelP1: document.getElementById('areas-label-p1'),
   areasLabelP2: document.getElementById('areas-label-p2'),
+  areasLabelP3: document.getElementById('areas-label-p3'),
   pipsP1: document.getElementById('pips-p1'),
   pipsP2: document.getElementById('pips-p2'),
+  pipsP3: document.getElementById('pips-p3'),
 
   turnToast: document.getElementById('turn-toast'),
   hexBoard: document.getElementById('hex-board'),
@@ -115,8 +131,8 @@ let lastEloChange = null;
 let celebratedFinish = false;
 let clashFxCounter = 0;
 let prevTurnPlayer = null;
-let displayedScores = { 1: 0, 2: 0 };
-let scoreRafIds = { 1: null, 2: null };
+let displayedScores = { 1: 0, 2: 0, 3: 0 };
+let scoreRafIds = { 1: null, 2: null, 3: null };
 
 const renderer = new BoardRenderer(dom.hexBoard, {
   onHexClick: handleHexClick,
@@ -170,7 +186,7 @@ function clearTurnToast() {
   }
   if (dom.turnToast) {
     dom.turnToast.hidden = true;
-    dom.turnToast.classList.remove('is-hiding', 'is-p1', 'is-p2');
+    dom.turnToast.classList.remove('is-hiding', 'is-p1', 'is-p2', 'is-p3');
   }
 }
 
@@ -178,14 +194,18 @@ function showTurnToast(player, { thinking = false, autoHideMs = 800 } = {}) {
   if (!dom.turnToast) return;
   clearTurnToast();
 
-  const aiMode = isAIMode();
+  const is3P = is3PMode();
+  const ranked1v1 = isRanked1v1Mode();
   dom.turnToast.className = `turn-toast is-p${player}`;
   if (thinking) {
-    dom.turnToast.innerHTML = 'COMPUTER THINKING<span class="thinking-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>';
+    const label = is3P ? `COMPUTER ${player - 1} THINKING` : 'COMPUTER THINKING';
+    dom.turnToast.innerHTML = `${label}<span class="thinking-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>`;
   } else if (player === 1) {
-    dom.turnToast.textContent = aiMode ? 'YOUR TURN!' : 'P1 TURN!';
+    dom.turnToast.textContent = (ranked1v1 || is3P) ? 'YOUR TURN!' : 'P1 TURN!';
+  } else if (is3P) {
+    dom.turnToast.textContent = `COMPUTER ${player - 1}!`;
   } else {
-    dom.turnToast.textContent = aiMode ? 'COMPUTER TURN!' : 'P2 TURN!';
+    dom.turnToast.textContent = ranked1v1 ? 'COMPUTER TURN!' : 'P2 TURN!';
   }
 
   dom.turnToast.hidden = false;
@@ -214,7 +234,8 @@ function cancelScoreAnim(player) {
 }
 
 function animateScoreTo(el, player, targetVal) {
-  const startVal = displayedScores[player];
+  if (!el) return;
+  const startVal = displayedScores[player] ?? 0;
   if (targetVal === startVal && el.textContent === String(targetVal)) return;
 
   cancelScoreAnim(player);
@@ -251,7 +272,7 @@ function triggerPlacementJuice(key, player) {
   const pt = renderer.getHexClientPoint(key);
   if (pt) {
     spawnSparkleBurst(pt.x, pt.y, {
-      color: player === 1 ? '#FF9457' : '#61EFFF',
+      color: (PLAYER_COLORS[player] || PLAYER_COLORS[1]).spark,
       count: 6,
       spread: 36,
     });
@@ -262,19 +283,20 @@ function triggerVictoryCelebration() {
   if (celebratedFinish || !state || state.phase !== 'finished') return;
   celebratedFinish = true;
 
+  const isLocal2P = state.mode === 'local-2p';
   const isPlayerVictory =
-    (isAIMode() && state.winner === 1) ||
-    (!isAIMode() && (state.winner === 1 || state.winner === 2));
+    (!isLocal2P && state.winner === 1) ||
+    (isLocal2P && (state.winner === 1 || state.winner === 2));
   if (!isPlayerVictory) return;
 
   const boardRect = dom.hexBoard.getBoundingClientRect();
   const originX = boardRect.left + boardRect.width / 2;
   const originY = boardRect.top + boardRect.height * 0.44;
-  const teamColor = state.winner === 1 ? '#FF8547' : '#5CEBFF';
+  const teamColor = (PLAYER_COLORS[state.winner] || PLAYER_COLORS[1]).confetti;
 
   spawnVictoryConfetti(originX, originY, teamColor);
 
-  if (isAIMode() && lastEloChange && lastEloChange.delta > 0 && dom.eloP1) {
+  if (isRanked1v1Mode() && lastEloChange && lastEloChange.delta > 0 && dom.eloP1) {
     for (let i = 0; i < 3; i++) {
       setTimeout(() => {
         spawnFlyingStar(
@@ -288,8 +310,18 @@ function triggerVictoryCelebration() {
   }
 }
 
-function isAIMode() {
+function is3PMode() {
+  return state.mode === 'ai-3p';
+}
+
+function isRanked1v1Mode() {
   return state.mode === 'ai-trained' || state.mode === 'ai-fast' || state.mode === 'ai-random';
+}
+
+function isComputerPlayer(p) {
+  if (is3PMode()) return p === 2 || p === 3;
+  if (isRanked1v1Mode()) return p === 2;
+  return false;
 }
 
 function getAIDifficulty() {
@@ -299,10 +331,17 @@ function getAIDifficulty() {
 }
 
 function getPlayerNames() {
+  if (state.mode === 'ai-3p') return { 1: 'You', 2: 'Computer 1', 3: 'Computer 2' };
   if (state.mode === 'local-2p') return { 1: 'Player 1', 2: 'Player 2' };
   if (state.mode === 'ai-random') return { 1: 'You', 2: 'Random Computer' };
   if (state.mode === 'ai-fast') return { 1: 'You', 2: 'Fast Computer' };
   return { 1: 'You', 2: 'Computer' };
+}
+
+function getScoreEl(player) {
+  if (player === 1) return dom.scoreP1;
+  if (player === 2) return dom.scoreP2;
+  return dom.scoreP3;
 }
 
 function clearTimers() {
@@ -316,6 +355,7 @@ function clearTimers() {
   }
   cancelScoreAnim(1);
   cancelScoreAnim(2);
+  cancelScoreAnim(3);
   clearTurnToast();
 }
 
@@ -327,13 +367,16 @@ function startNewGame() {
   celebratedFinish = false;
   clashFxCounter = 0;
   prevTurnPlayer = null;
-  displayedScores = { 1: 0, 2: 0 };
+  displayedScores = { 1: 0, 2: 0, 3: 0 };
   dom.scoreP1.textContent = '0';
   dom.scoreP2.textContent = '0';
+  if (dom.scoreP3) dom.scoreP3.textContent = '0';
 
+  const mode = dom.selectMode.value;
   state = createGame({
     preset: dom.selectSize.value,
-    mode: dom.selectMode.value,
+    mode,
+    numPlayers: mode === 'ai-3p' ? 3 : 2,
   });
 
   renderer.initBoard(state);
@@ -343,7 +386,7 @@ function startNewGame() {
 }
 
 function applyFinalEloIfNeeded() {
-  if (!state || state.phase !== 'finished' || !isAIMode() || lastEloChange !== null) {
+  if (!state || state.phase !== 'finished' || !isRanked1v1Mode() || lastEloChange !== null) {
     return;
   }
   lastEloChange = calculateEloChange({
@@ -358,7 +401,7 @@ function applyFinalEloIfNeeded() {
 
 function handleHexClick(key) {
   if (!state || state.phase !== 'prep' || isAIThinking) return;
-  if (isAIMode() && state.currentPlayer === 2) return;
+  if (isComputerPlayer(state.currentPlayer)) return;
 
   const result = placeMarker(state, key);
   if (!result.ok) return;
@@ -376,7 +419,7 @@ function handleHexClick(key) {
   syncUI({ bounceAreaKeys: bounceKeys });
   triggerPlacementJuice(key, result.player);
 
-  if (isAIMode() && state.currentPlayer === 2) {
+  if (isComputerPlayer(state.currentPlayer)) {
     queueAIMove();
   } else if (state.phase === 'prep') {
     showTurnToast(state.currentPlayer, { autoHideMs: 800 });
@@ -385,12 +428,13 @@ function handleHexClick(key) {
 
 function queueAIMove() {
   isAIThinking = true;
+  const activeComputer = state.currentPlayer;
   syncUI();
-  showTurnToast(2, { thinking: true });
+  showTurnToast(activeComputer, { thinking: true });
 
   aiTimer = setTimeout(() => {
     aiTimer = null;
-    if (!state || state.phase !== 'prep' || state.currentPlayer !== 2) {
+    if (!state || state.phase !== 'prep' || !isComputerPlayer(state.currentPlayer)) {
       isAIThinking = false;
       syncUI();
       return;
@@ -414,6 +458,8 @@ function queueAIMove() {
     if (result.transitionedToFight) {
       clearTurnToast();
       scheduleNextTick(380);
+    } else if (state.phase === 'prep' && isComputerPlayer(state.currentPlayer)) {
+      queueAIMove();
     } else if (state.phase === 'prep') {
       showTurnToast(state.currentPlayer, { autoHideMs: 800 });
     }
@@ -466,13 +512,15 @@ function runOneTick() {
       if (pA && pB && shouldSpawnArc) {
         const midX = (pA.x + pB.x) / 2;
         const midY = (pA.y + pB.y) / 2;
-        const winnerColor = event.pointWinner === 1 ? '#FFF066' : '#61EFFF';
-        const targetEl = event.pointWinner === 1 ? dom.scoreP1 : dom.scoreP2;
+        const winnerColor = (PLAYER_COLORS[event.pointWinner] || PLAYER_COLORS[1]).clash;
+        const targetEl = getScoreEl(event.pointWinner);
         spawnSparkleBurst(midX, midY, { color: winnerColor, count: speed <= 2 ? 6 : 4, spread: 34 });
-        spawnFlyingStar(midX, midY, targetEl, {
-          color: winnerColor,
-          duration: speed <= 2 ? 400 : 270,
-        });
+        if (targetEl) {
+          spawnFlyingStar(midX, midY, targetEl, {
+            color: winnerColor,
+            duration: speed <= 2 ? 400 : 270,
+          });
+        }
       }
     }
   }
@@ -488,10 +536,8 @@ function runOneTick() {
   scheduleNextTick();
 }
 
-/**
- * Reuses existing pip elements so only newly filled pips trigger the jewel-shine pop.
- */
 function renderPips(container, placed, total) {
+  if (!container) return;
   if (container.childElementCount !== total) {
     container.innerHTML = '';
     for (let i = 0; i < total; i++) {
@@ -521,13 +567,24 @@ function syncUI({ bounceAreaKeys = null } = {}) {
   const names = getPlayerNames();
   const areasInfo = computeAreas(state);
   const ownedCounts = countOwnedHexes(state);
-  const aiMode = isAIMode();
+  const is3P = is3PMode();
+  const ranked1v1 = isRanked1v1Mode();
+  const numPlayers = state.numPlayers || 2;
+
+  if (dom.appShell) {
+    dom.appShell.classList.toggle('is-3p', is3P);
+  }
+  if (dom.flankP3) {
+    dom.flankP3.hidden = !is3P;
+  }
 
   dom.labelP1.textContent = names[1];
   dom.labelP2.textContent = names[2];
+  if (is3P && dom.labelP3) dom.labelP3.textContent = names[3];
 
   animateScoreTo(dom.scoreP1, 1, state.scores[1]);
   animateScoreTo(dom.scoreP2, 2, state.scores[2]);
+  if (is3P) animateScoreTo(dom.scoreP3, 3, state.scores[3] || 0);
 
   const h1 = ownedCounts[1];
   const h2 = ownedCounts[2];
@@ -545,16 +602,28 @@ function syncUI({ bounceAreaKeys = null } = {}) {
   renderPips(dom.pipsP1, state.markersPlaced[1], state.markersPerPlayer);
   renderPips(dom.pipsP2, state.markersPlaced[2], state.markersPerPlayer);
 
+  if (is3P) {
+    const h3 = ownedCounts[3] || 0;
+    const a3 = areasInfo.countByPlayer[3] || 0;
+    if (dom.hexesP3) dom.hexesP3.textContent = String(h3);
+    if (dom.areasP3) dom.areasP3.textContent = String(a3);
+    if (dom.hexesLabelP3) dom.hexesLabelP3.textContent = h3 === 1 ? 'Tile' : 'Tiles';
+    if (dom.areasLabelP3) dom.areasLabelP3.textContent = a3 === 1 ? 'Area' : 'Areas';
+    renderPips(dom.pipsP3, state.markersPlaced[3] || 0, state.markersPerPlayer);
+  }
+
   const isPrep = state.phase === 'prep';
   const isFighting = state.phase === 'fighting';
   const isFinished = state.phase === 'finished';
 
   const p1Active = isPrep && state.currentPlayer === 1;
   const p2Active = isPrep && state.currentPlayer === 2;
+  const p3Active = is3P && isPrep && state.currentPlayer === 3;
   const p1Win = isFinished && state.winner === 1;
   const p2Win = isFinished && state.winner === 2;
+  const p3Win = is3P && isFinished && state.winner === 3;
 
-  if (isPrep && prevTurnPlayer !== null && prevTurnPlayer !== state.currentPlayer && dom.vsBadge) {
+  if (!is3P && isPrep && prevTurnPlayer !== null && prevTurnPlayer !== state.currentPlayer && dom.vsBadge) {
     bounceElement(dom.vsBadge, 'is-vs-pulsing', 360);
   }
   prevTurnPlayer = isPrep ? state.currentPlayer : null;
@@ -563,19 +632,29 @@ function syncUI({ bounceAreaKeys = null } = {}) {
   dom.flankP2.classList.toggle('is-active', p2Active);
   dom.flankP1.classList.toggle('is-winner', p1Win);
   dom.flankP2.classList.toggle('is-winner', p2Win);
-  dom.flankP1.classList.toggle('is-inactive', p2Active || (isFinished && state.winner === 2));
-  dom.flankP2.classList.toggle('is-inactive', p1Active || (isFinished && state.winner === 1));
+  dom.flankP1.classList.toggle('is-inactive', (isPrep && !p1Active) || (isFinished && state.winner !== 0 && !p1Win));
+  dom.flankP2.classList.toggle('is-inactive', (isPrep && !p2Active) || (isFinished && state.winner !== 0 && !p2Win));
+
+  if (dom.flankP3) {
+    dom.flankP3.classList.toggle('is-active', p3Active);
+    dom.flankP3.classList.toggle('is-winner', p3Win);
+    dom.flankP3.classList.toggle('is-inactive', (isPrep && !p3Active) || (isFinished && state.winner !== 0 && !p3Win));
+  }
 
   if (dom.turnRibbonP1) {
-    dom.turnRibbonP1.textContent = aiMode ? 'YOUR TURN!' : 'P1 TURN!';
+    dom.turnRibbonP1.textContent = (ranked1v1 || is3P) ? 'YOUR TURN!' : 'P1 TURN!';
     dom.turnRibbonP1.hidden = !p1Active;
   }
   if (dom.turnRibbonP2) {
-    dom.turnRibbonP2.textContent = aiMode ? 'THINKING...' : 'P2 TURN!';
+    dom.turnRibbonP2.textContent = (ranked1v1 || is3P) ? 'THINKING...' : 'P2 TURN!';
     dom.turnRibbonP2.hidden = !p2Active;
   }
+  if (dom.turnRibbonP3) {
+    dom.turnRibbonP3.textContent = 'THINKING...';
+    dom.turnRibbonP3.hidden = !p3Active;
+  }
 
-  if (aiMode) {
+  if (ranked1v1) {
     dom.eloRowP1.hidden = false;
     dom.eloRowP2.hidden = false;
     dom.eloP1.textContent = formatElo(playerElo);
@@ -611,8 +690,9 @@ function syncUI({ bounceAreaKeys = null } = {}) {
   dom.btnPlayAgain.hidden = !isFinished;
 
   if (isPrep) {
-    const totalPlaced = state.markersPlaced[1] + state.markersPlaced[2];
-    const totalToPlace = state.markersPerPlayer * 2;
+    let totalPlaced = 0;
+    for (let p = 1; p <= numPlayers; p++) totalPlaced += state.markersPlaced[p] || 0;
+    const totalToPlace = state.markersPerPlayer * numPlayers;
     dom.phaseLabel.textContent = 'Prep';
     dom.phaseDetail.textContent = `${totalPlaced} / ${totalToPlace}`;
     dom.progressFill.style.width = `${Math.round((totalPlaced / totalToPlace) * 100)}%`;
@@ -634,13 +714,19 @@ function syncUI({ bounceAreaKeys = null } = {}) {
     } else if (state.winner === 2) {
       dom.verdictSwatch.classList.add('is-p2');
       dom.verdictTitle.textContent = `${names[2].toUpperCase()} WINS!`;
+    } else if (state.winner === 3 && is3P) {
+      dom.verdictSwatch.classList.add('is-p3');
+      dom.verdictTitle.textContent = `${names[3].toUpperCase()} WINS!`;
     } else {
       dom.verdictTitle.textContent = 'DRAW!';
     }
-    dom.verdictMeta.textContent = `${state.stats.clashes} Clashes • ${state.round} Rounds • ${state.stats.tieWins[1]}/${state.stats.tieWins[2]} Ties`;
+    const tiesStr = is3P
+      ? `${state.stats.tieWins[1]}/${state.stats.tieWins[2]}/${state.stats.tieWins[3]}`
+      : `${state.stats.tieWins[1]}/${state.stats.tieWins[2]}`;
+    dom.verdictMeta.textContent = `${state.stats.clashes} Clashes • ${state.round} Rounds • ${tiesStr} Ties`;
   }
 
-  const interactive = isPrep && !isAIThinking && (!aiMode || state.currentPlayer === 1);
+  const interactive = isPrep && !isAIThinking && !isComputerPlayer(state.currentPlayer);
   renderer.render(state, areasInfo, { interactive, bounceAreaKeys });
 }
 

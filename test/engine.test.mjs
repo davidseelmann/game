@@ -427,3 +427,128 @@ test('trained AI and fast AI beat random AI decisively with low move latency', (
     assert.ok(avgMs < 120, `Expected Trained AI < 120ms/move on Large, got ${avgMs.toFixed(1)}ms`);
   }
 });
+
+test('3-player prep cycles 1 -> 2 -> 3 and transitions cleanly to fighting', () => {
+  const state = createGame({ preset: 'small', mode: 'ai-3p' });
+  assert.equal(state.numPlayers, 3);
+  assert.deepEqual(state.markersPlaced, { 1: 0, 2: 0, 3: 0 });
+  assert.deepEqual(state.scores, { 1: 0, 2: 0, 3: 0 });
+
+  const picks = [
+    keyFor(-3, 0),
+    keyFor(3, 0),
+    keyFor(0, -3),
+    keyFor(0, 3),
+    keyFor(-3, 3),
+    keyFor(3, -3),
+    keyFor(-2, 0),
+    keyFor(2, 0),
+    keyFor(0, -2),
+  ];
+
+  const expectedPlayer = [1, 2, 3, 1, 2, 3, 1, 2, 3];
+  for (let i = 0; i < picks.length; i++) {
+    assert.equal(state.currentPlayer, expectedPlayer[i]);
+    const res = placeMarker(state, picks[i]);
+    assert.equal(res.ok, true);
+    if (i < picks.length - 1) {
+      assert.equal(state.phase, 'prep');
+      assert.equal(res.transitionedToFight, false);
+    } else {
+      assert.equal(state.phase, 'fighting');
+      assert.equal(res.transitionedToFight, true);
+    }
+  }
+  assert.deepEqual(state.markersPlaced, { 1: 3, 2: 3, 3: 3 });
+});
+
+test('3-player clash awards defender point to exact targetOwner (P2 vs P3 never credits P1)', () => {
+  const state = createGame({ preset: 'small', mode: 'ai-3p' });
+  state.phase = 'fighting';
+  // P2 size-1 at (0,0) attacks P3 size-2 at (1,0),(2,0); P1 sits elsewhere
+  state.cells.set('-3,0', 1);
+  state.cells.set('0,0', 2);
+  state.cells.set('1,0', 3);
+  state.cells.set('2,0', 3);
+  state.filledCells = 4;
+  state.round = 1;
+  state.activationQueue = [{ player: 2, cells: ['0,0'] }];
+
+  const ev = stepTick(state, () => 0); // neighbor index 0 -> (1,0)
+  assert.equal(ev.type, 'clash');
+  assert.equal(ev.player, 2);
+  assert.equal(ev.pointWinner, 3);
+  assert.equal(state.scores[1], 0);
+  assert.equal(state.scores[2], 0);
+  assert.equal(state.scores[3], 1);
+  assert.equal(state.stats.wins[3], 1);
+  assert.equal(state.cells.get('0,0'), 2);
+  assert.equal(state.cells.get('1,0'), 3);
+});
+
+test('3-player winner and tied-for-first draw finalize properly', () => {
+  // Unique winner P3
+  {
+    const state = createGame({ preset: 'small', mode: 'ai-3p' });
+    state.phase = 'fighting';
+    state.filledCells = state.totalCells - 1;
+    state.cells.set('0,0', 1);
+    state.scores = { 1: 4, 2: 7, 3: 11 };
+    state.activationQueue = [{ player: 1, cells: ['0,0'] }];
+    for (const [k, v] of state.cells.entries()) {
+      if (v === null && k !== '1,0') state.cells.set(k, 2);
+    }
+    const ev = stepTick(state, () => 0);
+    assert.equal(ev.finished, true);
+    assert.equal(state.phase, 'finished');
+    assert.equal(state.winner, 3);
+  }
+
+  // Tie between P1 and P3 -> draw (0)
+  {
+    const state = createGame({ preset: 'small', mode: 'ai-3p' });
+    state.phase = 'fighting';
+    state.filledCells = state.totalCells - 1;
+    state.cells.set('0,0', 1);
+    state.scores = { 1: 9, 2: 5, 3: 9 };
+    state.activationQueue = [{ player: 1, cells: ['0,0'] }];
+    for (const [k, v] of state.cells.entries()) {
+      if (v === null && k !== '1,0') state.cells.set(k, 2);
+    }
+    const ev = stepTick(state, () => 0);
+    assert.equal(ev.finished, true);
+    assert.equal(state.phase, 'finished');
+    assert.equal(state.winner, 0);
+  }
+});
+
+test('3-player AI plays full games cleanly with low latency on large (91) boards', () => {
+  const rng = mulberry32(999);
+  let totalMs = 0;
+  let moves = 0;
+
+  for (let g = 0; g < 6; g++) {
+    const preset = g < 3 ? 'standard' : 'large';
+    const state = createGame({ preset, mode: 'ai-3p' });
+    while (state.phase === 'prep') {
+      const t0 = performance.now();
+      const move = chooseAIMove(state, 'trained', rng, { timeBudgetMs: 30 });
+      totalMs += performance.now() - t0;
+      moves += 1;
+      assert.ok(move, 'Expected a legal 3P AI move');
+      assert.equal(placeMarker(state, move).ok, true);
+    }
+    const summary = runToCompletion(state, rng);
+    assert.equal(summary.filledCells, summary.totalCells);
+    assert.ok(summary.winner >= 0 && summary.winner <= 3);
+    assert.equal(
+      summary.stats.wins[1] + summary.stats.wins[2] + summary.stats.wins[3],
+      summary.stats.clashes
+    );
+  }
+
+  const avgMs = totalMs / moves;
+  console.log(`3P AI avg latency: ${avgMs.toFixed(1)}ms/move across ${moves} moves`);
+  assert.ok(avgMs < 80, `Expected 3P AI < 80ms/move, got ${avgMs.toFixed(1)}ms`);
+});
+

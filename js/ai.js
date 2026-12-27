@@ -4,6 +4,7 @@ import {
   createSimScratch,
   evalBoardValue,
   fastAutoFight,
+  fastAutoFightMulti,
   getFastBoard,
   NUM_BOARD_FEATURES,
   stateToOwnerArray,
@@ -31,6 +32,120 @@ function getFeatScratch(n) {
 }
 
 const sharedFeatBuf = new Float64Array(NUM_BOARD_FEATURES);
+
+/**
+ * Multi-player (3P+) AI move chooser:
+ * 1. Projects the board 1-vs-rest to shortlist top candidates with the trained MLP.
+ * 2. Confirms the shortlist via exact UCB1 fastAutoFightMulti rollouts within budget.
+ */
+function chooseMultiPlayerAIMove(state, difficulty, rng, options = {}) {
+  const legal = getLegalPlacements(state);
+  if (legal.length === 0) return null;
+  if (legal.length === 1 || difficulty === 'random') {
+    return legal[Math.floor(rng() * legal.length)];
+  }
+
+  const board = getFastBoard(state.radius);
+  const owner = stateToOwnerArray(state, board);
+  const featScratch = getFeatScratch(board.n);
+  const me = state.currentPlayer;
+  const numPlayers = state.numPlayers || 3;
+  const jitter = options.jitter ?? 0.002;
+  const timeBudgetMs = options.timeBudgetMs ?? 32;
+
+  const projOwner = new Uint8Array(board.n);
+  for (let i = 0; i < board.n; i++) {
+    const o = owner[i];
+    projOwner[i] = o === me ? 1 : o !== 0 ? 2 : 0;
+  }
+
+  const ply1 = [];
+  for (let i = 0; i < board.n; i++) {
+    if (owner[i] !== 0) continue;
+    projOwner[i] = 1;
+    const v = evalBoardValue(board, projOwner, 1, TRAINED_MLP, sharedFeatBuf, featScratch) + (rng() - 0.5) * jitter;
+    projOwner[i] = 0;
+    ply1.push({ idx: i, v });
+  }
+  ply1.sort((a, b) => b.v - a.v);
+
+  if (difficulty === 'fast' || ply1.length === 1) {
+    return board.idxToKey[ply1[0].idx];
+  }
+
+  const shortlist = ply1.slice(0, Math.min(options.topK || 8, ply1.length));
+  const numCands = shortlist.length;
+  const candidateBoards = shortlist.map((cand) => {
+    const o = owner.slice();
+    o[cand.idx] = me;
+    return o;
+  });
+
+  const visits = new Int32Array(numCands);
+  const winSums = new Float64Array(numCands);
+  const marginSums = new Float64Array(numCands);
+  const scratch = createSimScratch(board.n);
+  const start = nowMs();
+
+  const fixedPerCand = options.rolloutsPerCandidate || 0;
+  const minPerCand = fixedPerCand > 0 ? fixedPerCand : 8;
+  const maxTotal = fixedPerCand > 0 ? fixedPerCand * numCands : 420;
+  const exploreC = 0.7;
+  let totalVisits = 0;
+
+  const runOne = (idx) => {
+    const scores = fastAutoFightMulti(board, candidateBoards[idx], numPlayers, xorshift32Seed(rng), scratch);
+    const myScore = scores[me];
+    let maxOther = -Infinity;
+    for (let p = 1; p <= numPlayers; p++) {
+      if (p !== me && scores[p] > maxOther) maxOther = scores[p];
+    }
+    const diff = myScore - maxOther;
+    visits[idx]++;
+    totalVisits++;
+    if (diff > 0) winSums[idx] += 1;
+    else if (diff === 0) winSums[idx] += 0.5;
+    marginSums[idx] += Math.max(-100, Math.min(100, diff)) / 100;
+  };
+
+  for (let r = 0; r < minPerCand; r++) {
+    for (let i = 0; i < numCands; i++) runOne(i);
+    if (fixedPerCand === 0 && r >= 3 && nowMs() - start >= timeBudgetMs) break;
+  }
+
+  while (totalVisits < maxTotal) {
+    if (fixedPerCand === 0 && (totalVisits & 15) === 0 && nowMs() - start >= timeBudgetMs) break;
+    const logN = Math.log(totalVisits);
+    let bestC = 0;
+    let bestUcb = -Infinity;
+    for (let i = 0; i < numCands; i++) {
+      const v = visits[i];
+      if (v === 0) {
+        bestC = i;
+        break;
+      }
+      const ucb = winSums[i] / v + 0.03 * (marginSums[i] / v) + exploreC * Math.sqrt(logN / v);
+      if (ucb > bestUcb) {
+        bestUcb = ucb;
+        bestC = i;
+      }
+    }
+    runOne(bestC);
+  }
+
+  let bestIdx = 0;
+  let bestScore = -Infinity;
+  for (let i = 0; i < numCands; i++) {
+    const v = visits[i];
+    if (v === 0) continue;
+    const val = winSums[i] / v + 0.03 * (marginSums[i] / v);
+    if (val > bestScore) {
+      bestScore = val;
+      bestIdx = i;
+    }
+  }
+  return board.idxToKey[shortlist[bestIdx].idx];
+}
 
 /**
  * Runs fast exact UCB1 auto-fight rollouts over a list of completed-prep boards
@@ -111,6 +226,10 @@ function selectViaExactRollouts(board, candidateBoards, timeBudgetMs, fixedPerCa
  *     + exact fastAutoFight UCB1 confirmation rollouts at the end of Prep
  */
 export function chooseAIMove(state, difficulty = 'trained', rng = Math.random, options = {}) {
+  if ((state.numPlayers || 2) > 2) {
+    return chooseMultiPlayerAIMove(state, difficulty, rng, options);
+  }
+
   const legal = getLegalPlacements(state);
   if (legal.length === 0) return null;
   if (legal.length === 1) return legal[0];
