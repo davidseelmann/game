@@ -2,86 +2,185 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>HexClash</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>HexClash — Tactile Hex Arena</title>
   <link
     rel="icon"
     type="image/svg+xml"
-    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='16,2 28.5,9.2 28.5,22.8 16,30 3.5,22.8 3.5,9.2' fill='%23161917' stroke='%23C8A86B' stroke-width='1.5'/%3E%3Cpolygon points='16,6.5 23.5,11 23.5,21 16,25.5 16,16' fill='%232BA48F'/%3E%3Cpolygon points='16,6.5 16,16 16,25.5 8.5,21 8.5,11' fill='%23DA4E30'/%3E%3C/svg%3E"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpolygon points='18,2 32,10 32,26 18,34 4,26 4,10' fill='%23FFC11A' stroke='%231A1410' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpolygon points='18,6.2 28.2,12.1 28.2,23.9 18,29.8 7.8,23.9 7.8,12.1' fill='%231A1410'/%3E%3Cpolygon points='18,8 18,28 9.4,23 9.4,13' fill='%23FF5722'/%3E%3Cpolygon points='18,8 26.6,13 26.6,23 18,28' fill='%2318B8E8'/%3E%3Cpolygon points='18,12.5 22,18 18,23.5 14,18' fill='%23FFF066' stroke='%231A1410' stroke-width='1.5' stroke-linejoin='round'/%3E%3C/svg%3E"
   />
   <meta
     name="description"
-    content="HexClash is a minimalist 1v1 hex territory auto-battler. Place markers anywhere, then watch connected ceramic territories expand and clash until the board fills."
+    content="HexClash is a punchy 1v1 hex territory auto-battler. Place your markers, build massive connected kingdoms, and clash until the arena fills!"
   />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@500;600&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Nunito:wght@700;800;900&display=swap"
     rel="stylesheet"
   />
   <link rel="stylesheet" href="./styles.css" />
 </head>
 <body>
+  <!-- Ambient Arena Atmosphere -->
+  <div class="arena-bg" aria-hidden="true">
+    <div class="arena-sunburst"></div>
+    <span class="arena-bokeh b1"></span>
+    <span class="arena-bokeh b2"></span>
+    <span class="arena-bokeh b3"></span>
+    <span class="arena-bokeh b4"></span>
+    <span class="arena-bokeh b5"></span>
+  </div>
+
   <div class="app-shell">
+    <!-- Top Floating Corner Anchors -->
     <header class="topbar" aria-label="Game header">
-      <div class="brand">
-        <svg class="brand-emblem" viewBox="0 0 32 32" width="26" height="26" fill="none" aria-hidden="true">
-          <polygon points="16,2 28.5,9.2 28.5,22.8 16,30 3.5,22.8 3.5,9.2" fill="#181B19" stroke="#C8A86B" stroke-width="1.35" stroke-opacity="0.7" />
-          <polygon points="16,7.5 16,24.5 8.8,20.2 8.8,11.8" fill="#DA4E30" />
-          <polygon points="16,7.5 23.2,11.8 23.2,20.2 16,24.5" fill="#2BA48F" />
-          <rect x="14.4" y="14.4" width="3.2" height="3.2" transform="rotate(45 16 16)" fill="#F1ECE2" />
-        </svg>
-        <h1 class="wordmark">HexClash</h1>
+      <div class="topbar-left">
+        <div class="brand-badge">
+          <svg class="brand-emblem" viewBox="0 0 38 38" width="38" height="38" fill="none" aria-hidden="true">
+            <polygon points="19,2 34,10.5 34,27.5 19,36 4,27.5 4,10.5" fill="#FFC11A" stroke="#181210" stroke-width="2.8" stroke-linejoin="round" />
+            <polygon points="19,6.2 30.2,12.6 30.2,25.4 19,31.8 7.8,25.4 7.8,12.6" fill="#2A1C12" />
+            <polygon points="19,8.2 19,29.8 9.6,24.4 9.6,13.6" fill="#FF5722" />
+            <polygon points="19,8.2 28.4,13.6 28.4,24.4 19,29.8" fill="#18B8E8" />
+            <polygon points="19,8.2 19,17 9.6,13.6" fill="#FF9A66" opacity="0.7" />
+            <polygon points="19,8.2 28.4,13.6 19,17" fill="#7BF0FF" opacity="0.7" />
+            <polygon points="19,13 23.2,19 19,25 14.8,19" fill="#FFF066" stroke="#181210" stroke-width="1.8" stroke-linejoin="round" />
+            <circle cx="17.8" cy="17.2" r="1.4" fill="#FFFFFF" opacity="0.9" />
+          </svg>
+          <h1 class="wordmark text-stroke-lg">HexClash</h1>
+        </div>
+
+        <!-- Floating Player 1 Trophy / Elo Resource Bar -->
+        <div id="elo-row-p1" class="resource-pill resource-gold" aria-label="Your Elo rating">
+          <span class="resource-face" aria-hidden="true">
+            <span class="resource-gloss"></span>
+            <span class="resource-shine"></span>
+          </span>
+          <span class="resource-icon-pop" aria-hidden="true">
+            <svg viewBox="0 0 40 40" width="38" height="38" fill="none">
+              <!-- Trophy Cup 3D -->
+              <path d="M12 10H6C5 10 4.5 11.2 4.8 12.6C5.6 16.5 8 19.3 12 20" stroke="#1A1410" stroke-width="5.2" stroke-linecap="round"/>
+              <path d="M28 10H34C35 10 35.5 11.2 35.2 12.6C34.4 16.5 32 19.3 28 20" stroke="#1A1410" stroke-width="5.2" stroke-linecap="round"/>
+              <path d="M12 10H6C5 10 4.5 11.2 4.8 12.6C5.6 16.5 8 19.3 12 20" stroke="#FFC11A" stroke-width="2.6" stroke-linecap="round"/>
+              <path d="M28 10H34C35 10 35.5 11.2 35.2 12.6C34.4 16.5 32 19.3 28 20" stroke="#E58E00" stroke-width="2.6" stroke-linecap="round"/>
+              <rect x="16.5" y="22.5" width="7" height="7" fill="#E58E00" stroke="#1A1410" stroke-width="2.4"/>
+              <path d="M11 30.5C11 29.1 12.1 28 13.5 28H26.5C27.9 28 29 29.1 29 30.5V33C29 33.8 28.3 34.5 27.5 34.5H12.5C11.7 34.5 11 33.8 11 33V30.5Z" fill="#B86B00" stroke="#1A1410" stroke-width="2.6"/>
+              <rect x="12.5" y="29.4" width="15" height="2" rx="1" fill="#FFE866"/>
+              <path d="M10.5 6.5C10.5 5.4 11.4 4.5 12.5 4.5H27.5C28.6 4.5 29.5 5.4 29.5 6.5V14.5C29.5 20.1 25.2 24.5 20 24.5C14.8 24.5 10.5 20.1 10.5 14.5V6.5Z" fill="url(#tGold)" stroke="#1A1410" stroke-width="2.8"/>
+              <path d="M13.5 7.5H18V19C15.5 18 13.5 15.8 13.5 13.2V7.5Z" fill="#FFF7A8" opacity="0.65"/>
+              <path d="M20 9.6L21.3 12.3L24.2 12.7L22.1 14.7L22.6 17.6L20 16.2L17.4 17.6L17.9 14.7L15.8 12.7L18.7 12.3L20 9.6Z" fill="#FFFDF0" stroke="#8C4B00" stroke-width="1.2" stroke-linejoin="round"/>
+              <defs>
+                <linearGradient id="tGold" x1="10" y1="5" x2="30" y2="25" gradientUnits="userSpaceOnUse">
+                  <stop stop-color="#FFF066"/>
+                  <stop offset="0.52" stop-color="#FFC11A"/>
+                  <stop offset="1" stop-color="#E58E00"/>
+                </linearGradient>
+              </defs>
+            </svg>
+          </span>
+          <span class="resource-copy">
+            <span class="elo-tag">YOU</span>
+            <strong id="elo-p1" class="elo-value text-stroke">1000</strong>
+          </span>
+          <span id="elo-delta-p1" class="elo-delta" hidden></span>
+        </div>
       </div>
 
+      <!-- Top-Right Match Settings & Opponent Trophy Bar -->
       <nav class="topbar-controls" aria-label="Game controls">
-        <label class="ctrl-select" for="select-mode">
-          <span class="sr-only">Opponent</span>
-          <select id="select-mode" aria-label="Opponent">
-            <option value="ai-trained" selected>vs Trained AI</option>
-            <option value="ai-fast">vs Fast AI</option>
-            <option value="ai-random">vs Random AI</option>
-            <option value="local-2p">2P Local</option>
-          </select>
-        </label>
+        <div class="ctrl-select-wrap btn-juicy btn-royal">
+          <span class="btn-face" aria-hidden="true">
+            <span class="btn-gloss"></span>
+          </span>
+          <label class="ctrl-select" for="select-mode">
+            <span class="sr-only">Opponent</span>
+            <select id="select-mode" aria-label="Opponent" class="text-stroke">
+              <option value="ai-trained" selected>vs Trained AI</option>
+              <option value="ai-fast">vs Fast AI</option>
+              <option value="ai-random">vs Random AI</option>
+              <option value="local-2p">2P Local</option>
+            </select>
+          </label>
+        </div>
 
-        <label class="ctrl-select" for="select-size">
-          <span class="sr-only">Board size</span>
-          <select id="select-size" aria-label="Board size">
-            <option value="small">37 hex</option>
-            <option value="standard" selected>61 hex</option>
-            <option value="large">91 hex</option>
-          </select>
-        </label>
+        <div class="ctrl-select-wrap btn-juicy btn-royal">
+          <span class="btn-face" aria-hidden="true">
+            <span class="btn-gloss"></span>
+          </span>
+          <label class="ctrl-select" for="select-size">
+            <span class="sr-only">Board size</span>
+            <select id="select-size" aria-label="Board size" class="text-stroke">
+              <option value="small">37 Hex</option>
+              <option value="standard" selected>61 Hex</option>
+              <option value="large">91 Hex</option>
+            </select>
+          </label>
+        </div>
 
-        <span class="ctrl-sep" aria-hidden="true"></span>
-
-        <button id="btn-rules" class="btn-text" type="button">Rules</button>
-        <button id="btn-new-game" class="btn-outline" type="button">New Game</button>
+        <div id="elo-row-p2" class="resource-pill resource-opponent" aria-label="AI Elo rating">
+          <span class="resource-face" aria-hidden="true">
+            <span class="resource-gloss"></span>
+          </span>
+          <span class="resource-icon-pop resource-icon-sm" aria-hidden="true">
+            <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+              <path d="M18 3L30 7.8V17.4C30 24.4 24.8 30.2 18 33C11.2 30.2 6 24.4 6 17.4V7.8L18 3Z" fill="#18B8E8" stroke="#141824" stroke-width="2.8" stroke-linejoin="round"/>
+              <path d="M18 6.4L26.8 9.9V17.2C26.8 22.3 23 26.8 18 29.1C13 26.8 9.2 22.3 9.2 17.2V9.9L18 6.4Z" fill="#0D7DB8"/>
+              <path d="M18 6.4L26.8 9.9V15.5L18 11.5L9.2 15.5V9.9L18 6.4Z" fill="#7BF0FF" opacity="0.55"/>
+              <circle cx="14.5" cy="17" r="2.2" fill="#FFFDF0"/>
+              <circle cx="21.5" cy="17" r="2.2" fill="#FFFDF0"/>
+              <rect x="13.5" y="22" width="9" height="2.4" rx="1.2" fill="#FFFDF0"/>
+            </svg>
+          </span>
+          <span class="resource-copy">
+            <span class="elo-tag">AI</span>
+            <strong id="elo-p2" class="elo-value text-stroke">1000</strong>
+          </span>
+        </div>
       </nav>
     </header>
 
+    <!-- Open, Uncluttered Center Stage -->
     <main class="stage">
+      <!-- Player 1 Battle Shield Card -->
       <aside id="flank-p1" class="flank flank-p1 is-active" aria-label="Player 1 status">
+        <span class="panel-rivet rv-tl" aria-hidden="true"></span>
+        <span class="panel-rivet rv-tr" aria-hidden="true"></span>
+        <span class="panel-rivet rv-bl" aria-hidden="true"></span>
+        <span class="panel-rivet rv-br" aria-hidden="true"></span>
+
+        <span class="turn-ribbon text-stroke" aria-hidden="true">YOUR TURN!</span>
+
+        <!-- Oversized edge-breaking P1 Flame Shield Emblem -->
+        <div class="flank-emblem-pop emblem-p1" aria-hidden="true">
+          <svg viewBox="0 0 56 56" width="54" height="54" fill="none">
+            <path d="M28 4L48 11.5V26.5C48 38.6 39.2 48.2 28 52.5C16.8 48.2 8 38.6 8 26.5V11.5L28 4Z" fill="#FF4B2B" stroke="#181210" stroke-width="3.6" stroke-linejoin="round"/>
+            <path d="M28 8.8L43.2 14.5V26C43.2 35.6 36.4 43.4 28 47C19.6 43.4 12.8 35.6 12.8 26V14.5L28 8.8Z" fill="#D92616"/>
+            <path d="M28 8.8L43.2 14.5V21C36.8 18.8 19.2 18.8 12.8 21V14.5L28 8.8Z" fill="#FF9A66" opacity="0.65"/>
+            <!-- Stylized Flame Crown -->
+            <path d="M28 15C28 15 35.5 21.5 35.5 28.5C35.5 33 32.1 36.5 28 36.5C23.9 36.5 20.5 33 20.5 28.5C20.5 24.8 23.2 22.2 24.2 21.2C24.2 21.2 24.5 24.2 26.2 24.8C25.2 21.5 28 15 28 15Z" fill="#FFF066" stroke="#181210" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M28 24.5C28 24.5 31.2 27.6 31.2 30.8C31.2 32.8 29.8 34 28 34C26.2 34 24.8 32.8 24.8 30.8C24.8 28.4 28 24.5 28 24.5Z" fill="#FF8547"/>
+          </svg>
+        </div>
+
         <div class="flank-head">
           <span class="swatch swatch-p1" aria-hidden="true"></span>
-          <span id="label-p1" class="flank-name">You</span>
+          <span id="label-p1" class="flank-name text-stroke">You</span>
         </div>
-        <div id="elo-row-p1" class="flank-elo" aria-label="Your Elo rating">
-          <span class="elo-tag">Elo</span>
-          <strong id="elo-p1" class="elo-value">1000</strong>
-          <span id="elo-delta-p1" class="elo-delta" hidden></span>
+
+        <div class="flank-score-wrap">
+          <div id="score-p1" class="flank-score text-stroke-lg">0</div>
+          <span class="score-caption">POINTS</span>
         </div>
-        <div class="turn-rule turn-rule-p1" aria-hidden="true"></div>
-        <div id="score-p1" class="flank-score">0</div>
+
         <div class="flank-stats">
-          <span class="stat-pair"><strong id="hexes-p1">0</strong><span>tiles</span></span>
-          <span class="stat-sep" aria-hidden="true"></span>
-          <span class="stat-pair"><strong id="areas-p1">0</strong><span>areas</span></span>
+          <span class="stat-pill"><strong id="hexes-p1" class="text-stroke">0</strong><span>tiles</span></span>
+          <span class="stat-pill"><strong id="areas-p1" class="text-stroke">0</strong><span>areas</span></span>
         </div>
+
         <div id="pips-p1" class="pip-row" aria-label="Player 1 markers placed"></div>
       </aside>
 
+      <!-- Hero Hex Board Arena -->
       <section class="board-hero" aria-label="Hex board">
         <svg
           id="hex-board"
@@ -92,113 +191,238 @@
         ></svg>
       </section>
 
+      <!-- Player 2 Battle Shield Card -->
       <aside id="flank-p2" class="flank flank-p2" aria-label="Player 2 status">
+        <span class="panel-rivet rv-tl" aria-hidden="true"></span>
+        <span class="panel-rivet rv-tr" aria-hidden="true"></span>
+        <span class="panel-rivet rv-bl" aria-hidden="true"></span>
+        <span class="panel-rivet rv-br" aria-hidden="true"></span>
+
+        <span class="turn-ribbon text-stroke" aria-hidden="true">THINKING!</span>
+
+        <!-- Oversized edge-breaking P2 Frost Shield Emblem -->
+        <div class="flank-emblem-pop emblem-p2" aria-hidden="true">
+          <svg viewBox="0 0 56 56" width="54" height="54" fill="none">
+            <path d="M28 4L48 11.5V26.5C48 38.6 39.2 48.2 28 52.5C16.8 48.2 8 38.6 8 26.5V11.5L28 4Z" fill="#18B8E8" stroke="#181210" stroke-width="3.6" stroke-linejoin="round"/>
+            <path d="M28 8.8L43.2 14.5V26C43.2 35.6 36.4 43.4 28 47C19.6 43.4 12.8 35.6 12.8 26V14.5L28 8.8Z" fill="#0D7DB8"/>
+            <path d="M28 8.8L43.2 14.5V21C36.8 18.8 19.2 18.8 12.8 21V14.5L28 8.8Z" fill="#8BF3FF" opacity="0.65"/>
+            <!-- Stylized Bolt Gem -->
+            <polygon points="30.5,14 19.5,29 27,29 24.5,41 36.5,24.5 29,24.5" fill="#FFF066" stroke="#181210" stroke-width="2.4" stroke-linejoin="round"/>
+            <polygon points="29,18 22.8,26.8 28.2,26.8" fill="#FFFFFF" opacity="0.7"/>
+          </svg>
+        </div>
+
         <div class="flank-head">
           <span class="swatch swatch-p2" aria-hidden="true"></span>
-          <span id="label-p2" class="flank-name">Trained AI</span>
+          <span id="label-p2" class="flank-name text-stroke">Trained AI</span>
         </div>
-        <div id="elo-row-p2" class="flank-elo" aria-label="AI Elo rating">
-          <span class="elo-tag">Elo</span>
-          <strong id="elo-p2" class="elo-value">1000</strong>
+
+        <div class="flank-score-wrap">
+          <div id="score-p2" class="flank-score text-stroke-lg">0</div>
+          <span class="score-caption">POINTS</span>
         </div>
-        <div class="turn-rule turn-rule-p2" aria-hidden="true"></div>
-        <div id="score-p2" class="flank-score">0</div>
+
         <div class="flank-stats">
-          <span class="stat-pair"><strong id="hexes-p2">0</strong><span>tiles</span></span>
-          <span class="stat-sep" aria-hidden="true"></span>
-          <span class="stat-pair"><strong id="areas-p2">0</strong><span>areas</span></span>
+          <span class="stat-pill"><strong id="hexes-p2" class="text-stroke">0</strong><span>tiles</span></span>
+          <span class="stat-pill"><strong id="areas-p2" class="text-stroke">0</strong><span>areas</span></span>
         </div>
+
         <div id="pips-p2" class="pip-row" aria-label="Player 2 markers placed"></div>
       </aside>
     </main>
 
+    <!-- Bottom Thumb-Zone Action Dock -->
     <footer id="status-rail" class="status-rail" aria-label="Game phase and playback controls">
-      <div id="rail-prep" class="rail-view">
-        <span id="phase-label" class="rail-eyebrow">Prep</span>
-        <span id="phase-detail" class="rail-mono">0 / 10 placed</span>
-        <div class="progress-track" aria-hidden="true">
-          <div id="progress-fill" class="progress-fill"></div>
-        </div>
-        <span class="rail-hint">Place anywhere</span>
-      </div>
-
-      <div id="rail-fight" class="rail-view" hidden>
-        <button id="btn-play-pause" class="btn-rail" type="button" aria-label="Pause auto-fight">
-          <svg id="play-pause-svg" viewBox="0 0 14 14" width="12" height="12" fill="currentColor" aria-hidden="true">
-            <rect x="2.5" y="2" width="3" height="10" rx="0.8" />
-            <rect x="8.5" y="2" width="3" height="10" rx="0.8" />
-          </svg>
-          <span id="play-pause-label">Pause</span>
+      <!-- Bottom-Left: Rules Button with Bouncing Notification Badge -->
+      <div class="dock-left">
+        <button id="btn-rules" class="btn-juicy btn-royal btn-dock-side" type="button">
+          <span class="btn-face" aria-hidden="true">
+            <span class="btn-gloss"></span>
+          </span>
+          <span class="btn-icon-pop" aria-hidden="true">
+            <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+              <path d="M6 9C6 7.3 7.3 6 9 6H17C17.8 6 18 6.8 18 8V29C17 27.6 14 27 9 27C7.3 27 6 25.7 6 24V9Z" fill="#FFF3CF" stroke="#181210" stroke-width="2.6" stroke-linejoin="round"/>
+              <path d="M30 9C30 7.3 28.7 6 27 6H19C18.2 6 18 6.8 18 8V29C19 27.6 22 27 27 27C28.7 27 30 25.7 30 24V9Z" fill="#F2D99B" stroke="#181210" stroke-width="2.6" stroke-linejoin="round"/>
+              <path d="M10 12H15M10 16.5H14.5M21 12H26M21 16.5H25.5" stroke="#B37024" stroke-width="2" stroke-linecap="round"/>
+              <rect x="4.5" y="25" width="27" height="4.5" rx="2.2" fill="#8B5124" stroke="#181210" stroke-width="2.2"/>
+            </svg>
+          </span>
+          <span class="btn-label text-stroke">Rules</span>
+          <span id="rules-badge" class="notif-badge text-stroke" aria-hidden="true">!</span>
         </button>
-
-        <div class="speed-group" role="group" aria-label="Playback speed">
-          <button class="btn-speed is-selected" type="button" data-speed="1" id="speed-1x">1×</button>
-          <button class="btn-speed" type="button" data-speed="2" id="speed-2x">2×</button>
-          <button class="btn-speed" type="button" data-speed="4" id="speed-4x">4×</button>
-          <button class="btn-speed" type="button" data-speed="8" id="speed-8x">8×</button>
-        </div>
-
-        <button id="btn-skip" class="btn-rail" type="button">Skip</button>
-
-        <span class="rail-sep" aria-hidden="true"></span>
-        <span id="fight-counter" class="rail-mono">10 / 61</span>
       </div>
 
-      <div id="rail-verdict" class="rail-view" hidden>
-        <span id="verdict-swatch" class="verdict-swatch" aria-hidden="true"></span>
-        <span id="verdict-title" class="verdict-title">You Win</span>
-        <span id="verdict-elo-sep" class="rail-sep" aria-hidden="true" hidden></span>
-        <span id="verdict-elo" class="verdict-elo" hidden></span>
-        <span class="rail-sep" aria-hidden="true"></span>
-        <span id="verdict-meta" class="rail-mono">0 clashes · 0 ticks</span>
-        <button id="btn-play-again" class="btn-outline btn-brass" type="button">Play Again</button>
+      <!-- Bottom-Center: Phase-Adaptive Control Hub -->
+      <div class="dock-center">
+        <!-- Prep View -->
+        <div id="rail-prep" class="rail-view rail-plate">
+          <span class="panel-rivet rv-tl" aria-hidden="true"></span>
+          <span class="panel-rivet rv-br" aria-hidden="true"></span>
+          <span id="phase-label" class="rail-eyebrow text-stroke">Prep</span>
+          <span id="phase-detail" class="rail-mono text-stroke">0 / 10 placed</span>
+          <div class="progress-track" aria-hidden="true">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+          <span class="rail-hint">Tap any hex!</span>
+        </div>
+
+        <!-- Auto-Fight View -->
+        <div id="rail-fight" class="rail-view rail-plate" hidden>
+          <button id="btn-play-pause" class="btn-juicy btn-royal btn-rail-action" type="button" aria-label="Pause auto-fight">
+            <span class="btn-face" aria-hidden="true">
+              <span class="btn-gloss"></span>
+            </span>
+            <svg id="play-pause-svg" viewBox="0 0 14 14" width="14" height="14" fill="currentColor" aria-hidden="true">
+              <rect x="2.5" y="2" width="3" height="10" rx="0.8" />
+              <rect x="8.5" y="2" width="3" height="10" rx="0.8" />
+            </svg>
+            <span id="play-pause-label" class="btn-label text-stroke">Pause</span>
+          </button>
+
+          <div class="speed-group" role="group" aria-label="Playback speed">
+            <button class="btn-speed is-selected text-stroke" type="button" data-speed="1" id="speed-1x">1×</button>
+            <button class="btn-speed text-stroke" type="button" data-speed="2" id="speed-2x">2×</button>
+            <button class="btn-speed text-stroke" type="button" data-speed="4" id="speed-4x">4×</button>
+            <button class="btn-speed text-stroke" type="button" data-speed="8" id="speed-8x">8×</button>
+          </div>
+
+          <button id="btn-skip" class="btn-juicy btn-gold btn-rail-action" type="button">
+            <span class="btn-face" aria-hidden="true">
+              <span class="btn-gloss"></span>
+              <span class="btn-shine"></span>
+            </span>
+            <span class="btn-label text-stroke">Skip ⚡</span>
+          </button>
+
+          <span id="fight-counter" class="rail-counter text-stroke">10 / 61</span>
+        </div>
+
+        <!-- Verdict View -->
+        <div id="rail-verdict" class="rail-view rail-plate rail-verdict-plate" hidden>
+          <div class="verdict-info">
+            <span id="verdict-swatch" class="verdict-swatch" aria-hidden="true"></span>
+            <span id="verdict-title" class="verdict-title text-stroke-lg">You Win</span>
+            <span id="verdict-elo-sep" class="rail-sep" aria-hidden="true" hidden></span>
+            <span id="verdict-elo" class="verdict-elo" hidden></span>
+            <span id="verdict-meta" class="rail-meta">0 clashes · 0 rounds</span>
+          </div>
+
+          <button id="btn-play-again" class="btn-juicy btn-emerald btn-cta-idle btn-play-again" type="button">
+            <span class="btn-face" aria-hidden="true">
+              <span class="btn-gloss"></span>
+              <span class="btn-shine"></span>
+            </span>
+            <span class="btn-icon-pop" aria-hidden="true">
+              <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+                <path d="M9 11L18 19L27 11" stroke="#181210" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M9 20L18 28L27 20" stroke="#181210" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M9 11L18 19L27 11" stroke="#FFF066" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M9 20L18 28L27 20" stroke="#FFC11A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </span>
+            <span class="btn-label text-stroke-lg">Play Again</span>
+            <span class="notif-badge notif-badge-star text-stroke" aria-hidden="true">★</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Bottom-Right: Reset / New Game Button -->
+      <div class="dock-right">
+        <button id="btn-new-game" class="btn-juicy btn-red btn-dock-side" type="button">
+          <span class="btn-face" aria-hidden="true">
+            <span class="btn-gloss"></span>
+          </span>
+          <span class="btn-icon-pop" aria-hidden="true">
+            <svg viewBox="0 0 36 36" width="30" height="30" fill="none">
+              <path d="M27.5 14A10.5 10.5 0 1 0 28 21.5" stroke="#181210" stroke-width="6.4" stroke-linecap="round"/>
+              <path d="M27.5 14A10.5 10.5 0 1 0 28 21.5" stroke="#FFF3DF" stroke-width="3.2" stroke-linecap="round"/>
+              <polygon points="29,6 29.8,16 20.5,14.2" fill="#FFF3DF" stroke="#181210" stroke-width="2.4" stroke-linejoin="round"/>
+            </svg>
+          </span>
+          <span class="btn-label text-stroke">New Game</span>
+        </button>
       </div>
     </footer>
   </div>
 
-  <!-- Rules dialog (opened only on user click) -->
+  <!-- Wooden-Framed Parchment Rules Popup -->
   <div id="rules-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="rules-title" hidden>
-    <div class="modal-sheet">
-      <div class="modal-top-rule" aria-hidden="true"></div>
-      <div class="modal-head">
-        <h2 id="rules-title">How to Play</h2>
-        <button id="btn-close-rules" class="btn-icon" type="button" aria-label="Close rules">
-          <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
-            <line x1="3.5" y1="3.5" x2="12.5" y2="12.5" />
-            <line x1="12.5" y1="3.5" x2="3.5" y2="12.5" />
-          </svg>
-        </button>
+    <div class="modal-wood-frame">
+      <!-- Metallic corner rivets -->
+      <span class="modal-rivet mr-tl" aria-hidden="true"></span>
+      <span class="modal-rivet mr-tr" aria-hidden="true"></span>
+      <span class="modal-rivet mr-bl" aria-hidden="true"></span>
+      <span class="modal-rivet mr-br" aria-hidden="true"></span>
+
+      <!-- Floating tilted Golden Ribbon Header -->
+      <div class="modal-ribbon">
+        <span class="btn-face" aria-hidden="true">
+          <span class="btn-gloss"></span>
+          <span class="btn-shine"></span>
+        </span>
+        <h2 id="rules-title" class="text-stroke-lg">How to Play</h2>
       </div>
 
-      <ol class="rules-list">
-        <li>
-          <strong>Prep</strong>
-          <p>Alternate placing markers on any empty hex. There is no adjacency restriction — cluster your own stones to start larger, or play directly beside your opponent.</p>
-        </li>
-        <li>
-          <strong>Auto-Fight</strong>
-          <p>Once all markers are placed, expansion runs automatically. Each round, every separate connected area gets one expansion attempt (a random tile inside that area reaches into a random neighbor). Merging areas makes them stronger in clashes, while keeping areas separate expands faster.</p>
-        </li>
-        <li>
-          <strong>Clashes</strong>
-          <p>Empty neighbors are claimed and merge adjacent same-color tiles into connected areas. Reaching into your own color does nothing. Reaching into an opponent triggers a clash along the shared edge — the larger area earns <strong>+1 point</strong>, with ties going to the attacker. Tiles never flip.</p>
-        </li>
-        <li>
-          <strong>Endgame</strong>
-          <p>Play continues until every hex is filled. Highest score wins.</p>
-        </li>
-        <li>
-          <strong>Elo Rating</strong>
-          <p>Against the AI, you start at <strong>1000 Elo</strong> and the AI is always <strong>1000 Elo</strong>. Every point scored counts as 1% of a chess win (K=20) and every point lost as 1% of a chess loss, plus a full win bonus (100 extra points) for the winner. Only the final rating change is shown when the game ends.</p>
-        </li>
-      </ol>
+      <!-- Oversized Fiery Red Corner Close Button -->
+      <button id="btn-close-rules" class="btn-juicy btn-red btn-modal-close" type="button" aria-label="Close rules">
+        <span class="btn-face" aria-hidden="true">
+          <span class="btn-gloss"></span>
+        </span>
+        <svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" aria-hidden="true">
+          <line x1="4" y1="4" x2="14" y2="14" />
+          <line x1="14" y1="4" x2="4" y2="14" />
+        </svg>
+      </button>
 
-      <div class="modal-foot">
-        <span class="modal-keys"><kbd>Space</kbd> pause · <kbd>R</kbd> restart</span>
-        <button id="btn-rules-got-it" class="btn-outline btn-brass" type="button">Close</button>
+      <!-- Warm Parchment Inner Sheet -->
+      <div class="modal-parchment">
+        <ol class="rules-list">
+          <li>
+            <span class="rule-num r-coral text-stroke">1</span>
+            <div class="rule-body">
+              <strong>Prep Phase</strong>
+              <p>Alternate dropping markers on any empty hex. Cluster stones to build a giant starter kingdom, or ambush right next to your rival!</p>
+            </div>
+          </li>
+          <li>
+            <span class="rule-num r-aqua text-stroke">2</span>
+            <div class="rule-body">
+              <strong>Auto-Fight</strong>
+              <p>Once every marker is placed, territories expand automatically. Every round, each connected area makes one move into a random neighbor. Big areas dominate clashes; split areas expand faster!</p>
+            </div>
+          </li>
+          <li>
+            <span class="rule-num r-gold text-stroke">3</span>
+            <div class="rule-body">
+              <strong>Clashes</strong>
+              <p>Empty hexes join your territory. Hitting your rival sparks a clash — the larger area grabs <strong>+1 point</strong> (ties go to the attacker). Tiles never flip!</p>
+            </div>
+          </li>
+          <li>
+            <span class="rule-num r-emerald text-stroke">4</span>
+            <div class="rule-body">
+              <strong>Endgame &amp; Trophies</strong>
+              <p>When the arena fills, highest score wins! Versus AI (always <strong>1000 Elo</strong>), each point is 1% of a chess game (K=20) plus a <strong>+100 point win bonus</strong>. Final rating changes appear at victory!</p>
+            </div>
+          </li>
+        </ol>
+
+        <div class="modal-foot">
+          <span class="modal-keys"><kbd>Space</kbd> pause · <kbd>R</kbd> restart</span>
+          <button id="btn-rules-got-it" class="btn-juicy btn-emerald btn-cta-idle btn-modal-ok" type="button">
+            <span class="btn-face" aria-hidden="true">
+              <span class="btn-gloss"></span>
+              <span class="btn-shine"></span>
+            </span>
+            <span class="btn-label text-stroke-lg">Let's Clash!</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>
+
+  <!-- Dedicated Particle & Flying Star Overlay -->
+  <div id="fx-overlay" class="fx-overlay" aria-hidden="true"></div>
 
   <script type="module" src="./js/main.js"></script>
 </body>

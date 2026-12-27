@@ -17,6 +17,13 @@ import {
   savePlayerElo,
 } from './elo.js';
 import { BoardRenderer } from './renderer.js';
+import {
+  bindJuicyButtons,
+  popCounter,
+  spawnFlyingStar,
+  spawnSparkleBurst,
+  spawnVictoryConfetti,
+} from './juice.js';
 
 const SPEED_MS = {
   1: 220,
@@ -26,11 +33,13 @@ const SPEED_MS = {
 };
 
 const AI_DELAY_MS = 180;
+const RULES_SEEN_KEY = 'hexclash.rules.seen.v1';
 
 const dom = {
   selectMode: document.getElementById('select-mode'),
   selectSize: document.getElementById('select-size'),
   btnRules: document.getElementById('btn-rules'),
+  rulesBadge: document.getElementById('rules-badge'),
   btnNewGame: document.getElementById('btn-new-game'),
 
   flankP1: document.getElementById('flank-p1'),
@@ -90,10 +99,66 @@ let tickTimer = null;
 let aiTimer = null;
 let playerElo = loadPlayerElo();
 let lastEloChange = null;
+let celebratedFinish = false;
+let clashFxCounter = 0;
 
 const renderer = new BoardRenderer(dom.hexBoard, {
   onHexClick: handleHexClick,
 });
+
+function hasSeenRules() {
+  try {
+    return globalThis.sessionStorage?.getItem(RULES_SEEN_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function dismissRulesBadge() {
+  if (dom.rulesBadge) dom.rulesBadge.hidden = true;
+  try {
+    globalThis.sessionStorage?.setItem(RULES_SEEN_KEY, '1');
+  } catch {
+    // ignore storage restriction
+  }
+}
+
+function triggerPlacementJuice(key, player) {
+  renderer.playPlaceFX(key, player);
+  const pt = renderer.getHexClientPoint(key);
+  if (pt) {
+    spawnSparkleBurst(pt.x, pt.y, {
+      color: player === 1 ? '#FF9457' : '#61EFFF',
+      count: 7,
+      spread: 38,
+    });
+  }
+}
+
+function triggerVictoryCelebration() {
+  if (celebratedFinish || !state || state.phase !== 'finished') return;
+  celebratedFinish = true;
+
+  const boardRect = dom.hexBoard.getBoundingClientRect();
+  const originX = boardRect.left + boardRect.width / 2;
+  const originY = boardRect.top + boardRect.height * 0.44;
+  const teamColor = state.winner === 1 ? '#FF8547' : state.winner === 2 ? '#5CEBFF' : '#FFC11A';
+
+  spawnVictoryConfetti(originX, originY, teamColor);
+
+  if (isAIMode() && lastEloChange && lastEloChange.delta > 0 && dom.eloP1) {
+    for (let i = 0; i < 3; i++) {
+      setTimeout(() => {
+        spawnFlyingStar(
+          originX + (i - 1) * 34,
+          originY - 12,
+          dom.eloP1,
+          { color: '#FFF066', icon: 'trophy', duration: 540 }
+        );
+      }, i * 115);
+    }
+  }
+}
 
 function isAIMode() {
   return state.mode === 'ai-trained' || state.mode === 'ai-fast' || state.mode === 'ai-random';
@@ -128,6 +193,8 @@ function startNewGame() {
   isPaused = false;
   isAIThinking = false;
   lastEloChange = null;
+  celebratedFinish = false;
+  clashFxCounter = 0;
 
   state = createGame({
     preset: dom.selectSize.value,
@@ -161,11 +228,13 @@ function handleHexClick(key) {
 
   if (result.transitionedToFight) {
     syncUI();
+    triggerPlacementJuice(key, result.player);
     scheduleNextTick(360);
     return;
   }
 
   syncUI();
+  triggerPlacementJuice(key, result.player);
 
   if (isAIMode() && state.currentPlayer === 2) {
     queueAIMove();
@@ -195,6 +264,7 @@ function queueAIMove() {
 
     const result = placeMarker(state, aiKey);
     syncUI();
+    triggerPlacementJuice(aiKey, result.player);
 
     if (result.transitionedToFight) {
       scheduleNextTick(400);
@@ -228,10 +298,39 @@ function runOneTick() {
   syncUI();
   renderer.playEventFX(event, { fastMode: speed >= 8 });
 
+  // Juice FX throttled cleanly at fast speeds so 4x/8x remain butter-smooth
+  if (speed <= 4) {
+    if (event.type === 'expand' && event.merged) {
+      const mergePt = renderer.getHexClientPoint(event.toKey);
+      if (mergePt) {
+        spawnSparkleBurst(mergePt.x, mergePt.y, { color: '#FFF066', count: 8, spread: 44 });
+      }
+    } else if (event.type === 'clash') {
+      clashFxCounter += 1;
+      const shouldSpawnArc = speed <= 2 || clashFxCounter % 2 === 1;
+      const pA = renderer.getHexClientPoint(event.fromKey);
+      const pB = renderer.getHexClientPoint(event.toKey);
+      if (pA && pB && shouldSpawnArc) {
+        const midX = (pA.x + pB.x) / 2;
+        const midY = (pA.y + pB.y) / 2;
+        const winnerColor = event.pointWinner === 1 ? '#FFF066' : '#61EFFF';
+        const targetEl = event.pointWinner === 1 ? dom.scoreP1 : dom.scoreP2;
+        spawnSparkleBurst(midX, midY, { color: winnerColor, count: speed <= 2 ? 7 : 4, spread: 38 });
+        spawnFlyingStar(midX, midY, targetEl, {
+          color: winnerColor,
+          duration: speed <= 2 ? 420 : 280,
+        });
+      } else {
+        popCounter(event.pointWinner === 1 ? dom.scoreP1 : dom.scoreP2);
+      }
+    }
+  }
+
   if (event.finished || state.phase === 'finished') {
     clearTimers();
     isPaused = false;
     syncUI();
+    triggerVictoryCelebration();
     return;
   }
 
@@ -322,6 +421,8 @@ function syncUI() {
     dom.fightCounter.textContent = `${state.filledCells} / ${state.totalCells}`;
     dom.playPauseSvg.innerHTML = isPaused ? ICON_PLAY : ICON_PAUSE;
     dom.playPauseLabel.textContent = isPaused ? 'Resume' : 'Pause';
+    dom.btnPlayPause.classList.toggle('btn-emerald', isPaused);
+    dom.btnPlayPause.classList.toggle('btn-royal', !isPaused);
     dom.btnPlayPause.setAttribute('aria-label', isPaused ? 'Resume auto-fight' : 'Pause auto-fight');
     for (const btn of dom.speedButtons) {
       btn.classList.toggle('is-selected', Number(btn.dataset.speed) === speed);
@@ -339,6 +440,11 @@ function syncUI() {
     }
     dom.verdictMeta.textContent = `${state.stats.clashes} clashes · ${state.round} rounds · ${state.stats.tieWins[1]}/${state.stats.tieWins[2]} ties`;
   }
+
+  const p1Ribbon = dom.flankP1.querySelector('.turn-ribbon');
+  const p2Ribbon = dom.flankP2.querySelector('.turn-ribbon');
+  if (p1Ribbon) p1Ribbon.textContent = aiMode ? 'YOUR TURN!' : 'P1 TURN!';
+  if (p2Ribbon) p2Ribbon.textContent = aiMode ? 'THINKING!' : 'P2 TURN!';
 
   const interactive = isPrep && !isAIThinking && (!aiMode || state.currentPlayer === 1);
   renderer.render(state, areasInfo, { interactive });
@@ -366,6 +472,7 @@ function handleSkipToEnd() {
   renderer.clearFX();
   runToCompletion(state);
   syncUI();
+  triggerVictoryCelebration();
 }
 
 // Event bindings
@@ -387,7 +494,10 @@ for (const btn of dom.speedButtons) {
   });
 }
 
-dom.btnRules.addEventListener('click', () => { dom.rulesModal.hidden = false; });
+dom.btnRules.addEventListener('click', () => {
+  dismissRulesBadge();
+  dom.rulesModal.hidden = false;
+});
 dom.btnCloseRules.addEventListener('click', () => { dom.rulesModal.hidden = true; });
 dom.btnRulesGotIt.addEventListener('click', () => { dom.rulesModal.hidden = true; });
 dom.rulesModal.addEventListener('click', (e) => {
@@ -409,4 +519,8 @@ window.addEventListener('keydown', (e) => {
 });
 
 // Boot
+bindJuicyButtons(document);
+if (dom.rulesBadge && hasSeenRules()) {
+  dom.rulesBadge.hidden = true;
+}
 startNewGame();
