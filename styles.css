@@ -1892,10 +1892,40 @@ select:focus-visible {
   filter: drop-shadow(0 2px 0 #14161f);
 }
 
+.modal-rules-frame {
+  max-width: 560px;
+}
+
 .modal-slate-body {
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.rules-scroll {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  max-height: min(74dvh, 620px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+  scrollbar-width: thin;
+  scrollbar-color: #3d5680 rgba(10, 15, 28, 0.5);
+}
+
+.rules-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.rules-scroll::-webkit-scrollbar-track {
+  background: rgba(10, 15, 28, 0.45);
+  border-radius: 999px;
+}
+
+.rules-scroll::-webkit-scrollbar-thumb {
+  background: #3d5680;
+  border-radius: 999px;
 }
 
 .rules-cards {
@@ -1906,7 +1936,7 @@ select:focus-visible {
 
 .rule-card {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 11px;
   padding: 9px 11px;
   border-radius: 14px;
@@ -1923,6 +1953,7 @@ select:focus-visible {
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  margin-top: 1px;
 }
 
 .ri-coral {
@@ -1935,9 +1966,19 @@ select:focus-visible {
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), 0 3px 0 #07436e;
 }
 
+.ri-emerald {
+  background: linear-gradient(180deg, #7cff6e, #199e32);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.48), 0 3px 0 #0c571b;
+}
+
 .ri-gold {
   background: linear-gradient(180deg, #fff070, #d98200);
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), 0 3px 0 #7c4200;
+}
+
+.rule-card-copy {
+  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .rule-card-copy strong {
@@ -1947,14 +1988,14 @@ select:focus-visible {
   letter-spacing: 0.025em;
   text-transform: uppercase;
   color: #ffffff;
-  margin-bottom: 1px;
+  margin-bottom: 2px;
 }
 
 .rule-card-copy p {
   margin: 0;
-  font-size: 0.82rem;
+  font-size: 0.81rem;
   font-weight: 700;
-  line-height: 1.32;
+  line-height: 1.33;
   color: #c8d8f2;
 }
 
@@ -1970,13 +2011,71 @@ select:focus-visible {
   color: #5ef582;
 }
 
-/* Visual Legend Strip */
-.rules-legend {
+.hl-aqua {
+  font-style: normal;
+  font-weight: 900;
+  color: #6ae6ff;
+}
+
+/* Compact 3-Row Auto-Clash Outcome Cheat Sheet */
+.rule-outcomes {
   display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 7px;
+  padding-top: 7px;
+  border-top: 1.5px solid rgba(255, 255, 255, 0.1);
+}
+
+.rule-outcome {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  line-height: 1.28;
+  color: #c8d8f2;
+}
+
+.ro-tag {
+  display: inline-flex;
   align-items: center;
-  justify-content: space-evenly;
+  justify-content: center;
+  min-width: 52px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1.5px solid var(--stroke-dark);
+  font-family: var(--font-display);
+  font-size: 0.66rem;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+  box-shadow: 0 1.5px 0 rgba(0, 0, 0, 0.45);
+}
+
+.ro-expand {
+  background: #1c8f3e;
+  color: #d8ffdf;
+}
+
+.ro-dud {
+  background: #3f4e68;
+  color: #c8d6ec;
+}
+
+.ro-clash {
+  background: #c9371e;
+  color: #fff2a8;
+}
+
+/* Visual Legend Strip (4 Items) */
+.rules-legend {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, auto));
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 7px 12px;
+  padding: 8px 12px;
   border-radius: 12px;
   border: 2px solid rgba(255, 214, 102, 0.24);
   background: rgba(8, 13, 24, 0.65);
@@ -1985,31 +2084,27 @@ select:focus-visible {
 .legend-item {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 0.76rem;
+  gap: 6px;
+  font-size: 0.74rem;
   font-weight: 800;
   color: #d9e6fa;
-}
-
-.legend-sep {
-  width: 1.5px;
-  height: 18px;
-  background: rgba(255, 255, 255, 0.16);
+  white-space: nowrap;
 }
 
 .legend-pip {
-  width: 12px;
-  height: 12px;
-  border-radius: 3.5px;
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
   transform: rotate(45deg);
   border: 2px solid var(--stroke-dark);
   background: linear-gradient(135deg, #ffd070 0%, var(--p1-hi) 42%, var(--p1-mid) 100%);
   box-shadow: 0 0 8px rgba(255, 118, 66, 0.85);
+  flex-shrink: 0;
 }
 
 .legend-badge {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
   border-radius: 50%;
   border: 2px solid #ffffff;
   background: linear-gradient(180deg, #54ecff, #0b74ad);
@@ -2017,8 +2112,31 @@ select:focus-visible {
   display: grid;
   place-items: center;
   font-family: var(--font-display);
-  font-size: 0.7rem;
+  font-size: 0.66rem;
   color: #ffffff;
+  flex-shrink: 0;
+}
+
+.legend-clash {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2px solid #ffd54f;
+  background: radial-gradient(circle at 35% 30%, #3a465c 0%, #141926 100%);
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.55);
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.legend-dud {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid rgba(190, 204, 228, 0.72);
+  background: rgba(110, 126, 152, 0.42);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+  flex-shrink: 0;
 }
 
 .modal-foot {
@@ -2424,6 +2542,22 @@ kbd {
   .modal-slate-frame { padding: 30px 10px 12px; }
   .modal-ribbon-royal h2 { font-size: 1.24rem; }
   .btn-modal-close { width: 40px; height: 40px; right: -6px; top: -15px; }
+  .rules-scroll { max-height: min(58dvh, 380px); gap: 7px; }
+  .rule-card { padding: 8px 9px; gap: 9px; }
+  .rule-icon-box { width: 32px; height: 32px; border-radius: 9px; }
+  .rule-icon-box svg { width: 19px; height: 19px; }
+  .rule-card-copy strong { font-size: 0.88rem; }
+  .rule-card-copy p { font-size: 0.76rem; line-height: 1.3; }
+  .rule-outcome { font-size: 0.72rem; gap: 6px; }
+  .ro-tag { min-width: 48px; font-size: 0.62rem; padding: 1px 5px; }
+  .rules-legend {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-items: start;
+    padding: 7px 10px;
+    gap: 6px 10px;
+  }
+  .legend-item { font-size: 0.7rem; }
+  .btn-modal-ok { min-height: 42px; font-size: 1.04rem; padding: 8px 20px; }
 }
 
 /* Extra-tight vertical squeeze for short phones (e.g., 375x667 iPhone SE) */
@@ -2462,6 +2596,7 @@ kbd {
   .verdict-substrip { font-size: 0.6rem; }
   .btn-dock-side, .dock-status-pill { min-height: 40px; }
   .btn-play-again { min-height: 42px; font-size: 0.94rem; }
+  .rules-scroll { max-height: 52dvh; }
 }
 
 /* =========================================================
