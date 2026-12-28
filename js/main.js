@@ -10,16 +10,21 @@ import { chooseAIMove } from './ai.js';
 import { hexDistance, parseKey } from './hex.js';
 import {
   AI_ELO,
+  ELO_BOARD_PRESETS,
+  ELO_HEX_COUNT_BY_PRESET,
+  ELO_PLAYER_COUNTS,
   calculateEloChange,
   calculateMultiPlayerEloChange,
   formatElo,
+  formatEloBucketTag,
   formatEloDelta,
   getDeltaSignClass,
+  getEloBucketKey,
   getOpponentElo,
-  loadPlayer3PElo,
-  loadPlayerElo,
-  savePlayer3PElo,
-  savePlayerElo,
+  loadAllBucketElos,
+  normalizeEloPlayerCount,
+  normalizeEloPreset,
+  saveBucketElo,
 } from './elo.js';
 import { DEFAULT_PREFS, loadPrefs, savePrefs } from './prefs.js';
 import { createSpeedController, normalizeSpeedMode } from './speed.js';
@@ -37,11 +42,14 @@ import {
   bounceElement,
   popCounter,
   spawnFlyingStar,
+  spawnScoreDeltaFloater,
+  spawnScoreOrb,
   spawnSparkleBurst,
   spawnVictoryConfetti,
 } from './juice.js';
 
 const AI_DELAY_MS = 260;
+const AI_FIRST_MOVE_DELAY_MS = 460;
 const RULES_SEEN_KEY = 'hexclash.rulesSeen.v1';
 
 const PLAYER_COLORS = {
@@ -80,6 +88,9 @@ const dom = {
   labelP1: document.getElementById('label-p1'),
   labelP2: document.getElementById('label-p2'),
   labelP3: document.getElementById('label-p3'),
+  orderP1: document.getElementById('order-p1'),
+  orderP2: document.getElementById('order-p2'),
+  orderP3: document.getElementById('order-p3'),
   turnRibbonP1: document.getElementById('turn-ribbon-p1'),
   turnRibbonP2: document.getElementById('turn-ribbon-p2'),
   turnRibbonP3: document.getElementById('turn-ribbon-p3'),
@@ -90,9 +101,29 @@ const dom = {
   eloRowP2: document.getElementById('elo-row-p2'),
   eloTagP2: document.getElementById('elo-tag-p2'),
   eloP2: document.getElementById('elo-p2'),
+  scoreWrapP1: document.getElementById('score-wrap-p1'),
+  scoreWrapP2: document.getElementById('score-wrap-p2'),
+  scoreWrapP3: document.getElementById('score-wrap-p3'),
+  crownP1: document.getElementById('crown-p1'),
+  crownP2: document.getElementById('crown-p2'),
+  crownP3: document.getElementById('crown-p3'),
+  scoreFloatersP1: document.getElementById('score-floaters-p1'),
+  scoreFloatersP2: document.getElementById('score-floaters-p2'),
+  scoreFloatersP3: document.getElementById('score-floaters-p3'),
   scoreP1: document.getElementById('score-p1'),
   scoreP2: document.getElementById('score-p2'),
   scoreP3: document.getElementById('score-p3'),
+  scoreCaptionP1: document.getElementById('score-caption-p1'),
+  scoreCaptionP2: document.getElementById('score-caption-p2'),
+  scoreCaptionP3: document.getElementById('score-caption-p3'),
+  scoreMeterP1: document.getElementById('score-meter-p1'),
+  scoreMeterP2: document.getElementById('score-meter-p2'),
+  scoreMeterP3: document.getElementById('score-meter-p3'),
+  scoreTug: document.getElementById('score-tug'),
+  tugSegP1: document.getElementById('tug-seg-p1'),
+  tugSegP2: document.getElementById('tug-seg-p2'),
+  tugSegP3: document.getElementById('tug-seg-p3'),
+  tugLeadPill: document.getElementById('tug-lead-pill'),
   hexesP1: document.getElementById('hexes-p1'),
   hexesP2: document.getElementById('hexes-p2'),
   hexesP3: document.getElementById('hexes-p3'),
@@ -185,8 +216,8 @@ let achToastHideTimer = null;
 const achToastQueue = [];
 let achToastShowing = false;
 let activeAchFilter = 'all';
-let playerElo = loadPlayerElo();
-let playerElo3P = loadPlayer3PElo();
+let bucketElos = loadAllBucketElos();
+let lastDisplayedEloBucketKey = null;
 let achStore = loadAchievementStore();
 let lastEloChange = null;
 let celebratedFinish = false;
@@ -194,6 +225,10 @@ let clashFxCounter = 0;
 let prevTurnPlayer = null;
 let displayedScores = { 1: 0, 2: 0, 3: 0 };
 let scoreRafIds = { 1: null, 2: null, 3: null };
+let currentLeader = null;
+let scoringStreak = { 1: 0, 2: 0, 3: 0 };
+let lastOrbTimeByPlayer = { 1: 0, 2: 0, 3: 0 };
+let lastFloaterTimeByPlayer = { 1: 0, 2: 0, 3: 0 };
 
 const renderer = new BoardRenderer(dom.hexBoard, {
   onHexClick: handleHexClick,
@@ -452,14 +487,19 @@ function clearTurnToast() {
   }
 }
 
-function showTurnToast(player, { thinking = false, autoHideMs = 800 } = {}) {
+function showTurnToast(player, { thinking = false, opening = false, autoHideMs = 800 } = {}) {
   if (!dom.turnToast) return;
   clearTurnToast();
 
   const is3P = is3PMode();
   const ranked1v1 = isRanked1v1Mode();
   dom.turnToast.className = `turn-toast is-p${player}`;
-  if (thinking) {
+  if (opening && thinking) {
+    const label = is3P ? `COMPUTER ${player - 1} GOES 1ST` : 'COMPUTER GOES 1ST';
+    dom.turnToast.innerHTML = `${label}<span class="thinking-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>`;
+  } else if (opening && !thinking) {
+    dom.turnToast.textContent = (ranked1v1 || is3P) ? 'YOU GO 1ST!' : `P${player} GOES 1ST!`;
+  } else if (thinking) {
     const label = is3P ? `COMPUTER ${player - 1} THINKING` : 'COMPUTER THINKING';
     dom.turnToast.innerHTML = `${label}<span class="thinking-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>`;
   } else if (player === 1) {
@@ -495,7 +535,7 @@ function cancelScoreAnim(player) {
   }
 }
 
-function animateScoreTo(el, player, targetVal) {
+function animateScoreTo(el, player, targetVal, { big = false } = {}) {
   if (!el) return;
   const startVal = displayedScores[player] ?? 0;
   if (targetVal === startVal && el.textContent === String(targetVal)) return;
@@ -505,7 +545,7 @@ function animateScoreTo(el, player, targetVal) {
   if (targetVal === 0 || Math.abs(targetVal - startVal) === 1) {
     displayedScores[player] = targetVal;
     el.textContent = String(targetVal);
-    if (targetVal > startVal) popCounter(el);
+    if (targetVal > startVal) popCounter(el, { big });
     return;
   }
 
@@ -523,7 +563,7 @@ function animateScoreTo(el, player, targetVal) {
       scoreRafIds[player] = null;
       displayedScores[player] = targetVal;
       el.textContent = String(targetVal);
-      popCounter(el);
+      popCounter(el, { big });
     }
   };
   scoreRafIds[player] = requestAnimationFrame(step);
@@ -613,10 +653,95 @@ function getPlayerNames() {
   return { 1: 'You', 2: 'Hard Computer' };
 }
 
+function getActiveEloBucket() {
+  return {
+    numPlayers: normalizeEloPlayerCount(is3PMode() ? 3 : 2),
+    preset: normalizeEloPreset(state?.preset),
+  };
+}
+
+function getActivePlayerElo() {
+  const bucket = getActiveEloBucket();
+  const key = getEloBucketKey(bucket.numPlayers, bucket.preset);
+  return bucketElos[key] ?? 2000;
+}
+
+function setActivePlayerElo(rating) {
+  const bucket = getActiveEloBucket();
+  const key = getEloBucketKey(bucket.numPlayers, bucket.preset);
+  bucketElos[key] = rating;
+  saveBucketElo(rating, bucket);
+}
+
+function formatAllBucketsTooltip(activeKey) {
+  const lines = [];
+  for (const n of ELO_PLAYER_COUNTS) {
+    const parts = ELO_BOARD_PRESETS.map((p) => {
+      const key = getEloBucketKey(n, p);
+      const val = formatElo(bucketElos[key] ?? 2000);
+      const label = `${ELO_HEX_COUNT_BY_PRESET[p]}: ${val}`;
+      return key === activeKey ? `[${label}]` : label;
+    });
+    lines.push(`${n}P  ${parts.join('  •  ')}`);
+  }
+  return lines.join('\n');
+}
+
 function getScoreEl(player) {
   if (player === 1) return dom.scoreP1;
   if (player === 2) return dom.scoreP2;
   return dom.scoreP3;
+}
+
+function getFlankEl(player) {
+  if (player === 1) return dom.flankP1;
+  if (player === 2) return dom.flankP2;
+  return dom.flankP3;
+}
+
+function getScoreWrapEl(player) {
+  if (player === 1) return dom.scoreWrapP1;
+  if (player === 2) return dom.scoreWrapP2;
+  return dom.scoreWrapP3;
+}
+
+function getScoreFloatersEl(player) {
+  if (player === 1) return dom.scoreFloatersP1;
+  if (player === 2) return dom.scoreFloatersP2;
+  return dom.scoreFloatersP3;
+}
+
+function getCrownEl(player) {
+  if (player === 1) return dom.crownP1;
+  if (player === 2) return dom.crownP2;
+  return dom.crownP3;
+}
+
+function getScoreCaptionEl(player) {
+  if (player === 1) return dom.scoreCaptionP1;
+  if (player === 2) return dom.scoreCaptionP2;
+  return dom.scoreCaptionP3;
+}
+
+function getScoreMeterEl(player) {
+  if (player === 1) return dom.scoreMeterP1;
+  if (player === 2) return dom.scoreMeterP2;
+  return dom.scoreMeterP3;
+}
+
+function getOrderEl(player) {
+  if (player === 1) return dom.orderP1;
+  if (player === 2) return dom.orderP2;
+  return dom.orderP3;
+}
+
+function getShortLeaderLabel(player) {
+  if (is3PMode()) {
+    if (player === 1) return 'YOU';
+    return `C${player - 1}`;
+  }
+  if (state.mode === 'local-2p') return `P${player}`;
+  return player === 1 ? 'YOU' : 'COMP';
 }
 
 function clearTimers() {
@@ -632,6 +757,22 @@ function clearTimers() {
   cancelScoreAnim(2);
   cancelScoreAnim(3);
   clearTurnToast();
+}
+
+function resetLiveScoreJuice() {
+  currentLeader = null;
+  scoringStreak = { 1: 0, 2: 0, 3: 0 };
+  lastOrbTimeByPlayer = { 1: 0, 2: 0, 3: 0 };
+  lastFloaterTimeByPlayer = { 1: 0, 2: 0, 3: 0 };
+  for (const p of [1, 2, 3]) {
+    const fl = getScoreFloatersEl(p);
+    if (fl) fl.innerHTML = '';
+    const wrap = getScoreWrapEl(p);
+    if (wrap) wrap.classList.remove('is-scoring', 'is-hot');
+    const flank = getFlankEl(p);
+    if (flank) flank.classList.remove('is-leading', 'is-lead-flip');
+  }
+  if (dom.scoreTug) dom.scoreTug.classList.remove('is-lead-shift');
 }
 
 function startNewGame() {
@@ -653,18 +794,24 @@ function startNewGame() {
   dom.scoreP1.textContent = '0';
   dom.scoreP2.textContent = '0';
   if (dom.scoreP3) dom.scoreP3.textContent = '0';
+  resetLiveScoreJuice();
 
   const mode = dom.selectMode.value;
   state = createGame({
     preset: dom.selectSize.value,
     mode,
     numPlayers: mode.startsWith('ai-3p') ? 3 : 2,
+    randomizeOrder: true,
   });
 
   renderer.initBoard(state);
   syncUI();
   prevTurnPlayer = state.currentPlayer;
-  showTurnToast(state.currentPlayer, { autoHideMs: 850 });
+  if (isComputerPlayer(state.currentPlayer)) {
+    queueAIMove(AI_FIRST_MOVE_DELAY_MS, { opening: true });
+  } else {
+    showTurnToast(state.currentPlayer, { opening: true, autoHideMs: 1100 });
+  }
 }
 
 function startReplay() {
@@ -684,11 +831,13 @@ function startReplay() {
   dom.scoreP1.textContent = '0';
   dom.scoreP2.textContent = '0';
   if (dom.scoreP3) dom.scoreP3.textContent = '0';
+  resetLiveScoreJuice();
 
   state = createGame({
     preset: rec.preset,
     mode: rec.mode,
     numPlayers: rec.numPlayers,
+    turnOrder: rec.turnOrder,
   });
 
   for (const p of rec.seedPlacements) {
@@ -710,36 +859,36 @@ function recordMatchCompletionIfNeeded() {
   }
   matchRecorded = true;
 
-  // Snapshot exact replay recording
+  // Snapshot exact replay recording including starting turn order
   lastMatchRecording = {
     preset: state.preset,
     mode: state.mode,
     numPlayers: state.numPlayers || 2,
+    turnOrder: Array.isArray(state.turnOrder) ? state.turnOrder.slice() : null,
     seedPlacements: currentSeedPlacements.slice(),
     fightSeed: currentFightSeed,
   };
 
   const oppElo = getOpponentElo(state.mode);
+  const activeElo = getActivePlayerElo();
   if (isRanked1v1Mode() && lastEloChange === null) {
     lastEloChange = calculateEloChange({
-      playerElo,
+      playerElo: activeElo,
       pointsScored: state.scores[1],
       pointsLost: state.scores[2],
       opponentElo: oppElo,
     });
-    playerElo = lastEloChange.newElo;
-    savePlayerElo(playerElo);
+    setActivePlayerElo(lastEloChange.newElo);
   } else if (is3PMode() && lastEloChange === null) {
     lastEloChange = calculateMultiPlayerEloChange({
-      playerElo: playerElo3P,
+      playerElo: activeElo,
       pointsScored: state.scores[1],
       opponents: [
         { pointsLost: state.scores[2], opponentElo: oppElo },
         { pointsLost: state.scores[3], opponentElo: oppElo },
       ],
     });
-    playerElo3P = lastEloChange.newElo;
-    savePlayer3PElo(playerElo3P);
+    setActivePlayerElo(lastEloChange.newElo);
   }
 
   const areasInfo = computeAreas(state);
@@ -776,7 +925,7 @@ function recordMatchCompletionIfNeeded() {
     merges: state.stats.merges,
     myTieWins: state.stats.tieWins[1] || 0,
     eloDelta: lastEloChange ? lastEloChange.delta : 0,
-    newElo: is3PMode() ? playerElo3P : playerElo,
+    newElo: lastEloChange ? lastEloChange.newElo : getActivePlayerElo(),
   });
 }
 
@@ -828,11 +977,11 @@ function handleHexClick(key) {
   }
 }
 
-function queueAIMove() {
+function queueAIMove(delayMs = AI_DELAY_MS, { opening = false } = {}) {
   isAIThinking = true;
   const activeComputer = state.currentPlayer;
   syncUI();
-  showTurnToast(activeComputer, { thinking: true });
+  showTurnToast(activeComputer, { thinking: true, opening });
 
   aiTimer = setTimeout(() => {
     aiTimer = null;
@@ -869,7 +1018,7 @@ function queueAIMove() {
     } else if (state.phase === 'prep') {
       showTurnToast(state.currentPlayer, { autoHideMs: 800 });
     }
-  }, AI_DELAY_MS);
+  }, delayMs);
 }
 
 function scheduleNextTick(delayOverride = null) {
@@ -909,13 +1058,70 @@ function runTickStep() {
     return;
   }
 
+  const gainedByPlayer = { 1: 0, 2: 0, 3: 0 };
+  const lastClashByWinner = { 1: null, 2: null, 3: null };
+  const bigScorePlayers = new Set();
+  const numPlayers = state.numPlayers || 2;
+
+  for (const ev of events) {
+    if (ev.type === 'clash' && ev.pointWinner >= 1 && ev.pointWinner <= numPlayers) {
+      const w = ev.pointWinner;
+      gainedByPlayer[w] = (gainedByPlayer[w] || 0) + 1;
+      lastClashByWinner[w] = ev;
+      scoringStreak[w] = (scoringStreak[w] || 0) + 1;
+      for (let p = 1; p <= numPlayers; p++) {
+        if (p !== w) scoringStreak[p] = 0;
+      }
+    }
+  }
+
+  const now = performance.now();
+  const floaterMinGap = profile.fxPace === 'slow' ? 0 : profile.fxPace === 'fast' ? 110 : 45;
+  const orbMinGap = profile.fxPace === 'slow' ? 0 : profile.fxPace === 'fast' ? 220 : 85;
+  const orbDuration = profile.fxPace === 'slow' ? 310 : profile.fxPace === 'fast' ? 210 : 260;
+
+  for (let p = 1; p <= numPlayers; p++) {
+    const gain = gainedByPlayer[p] || 0;
+    if (gain <= 0) continue;
+    const isBig = gain >= 3 || (scoringStreak[p] || 0) >= 3;
+    if (isBig) bigScorePlayers.add(p);
+
+    const wrap = getScoreWrapEl(p);
+    if (wrap) bounceElement(wrap, 'is-scoring', 300);
+
+    if (now - (lastFloaterTimeByPlayer[p] || 0) >= floaterMinGap) {
+      lastFloaterTimeByPlayer[p] = now;
+      spawnScoreDeltaFloater(getScoreFloatersEl(p), gain, { player: p, big: isBig });
+    }
+
+    if (animationsEnabled && lastClashByWinner[p] && now - (lastOrbTimeByPlayer[p] || 0) >= orbMinGap) {
+      const clashEv = lastClashByWinner[p];
+      const pA = renderer.getHexClientPoint(clashEv.fromKey);
+      const pB = renderer.getHexClientPoint(clashEv.toKey);
+      const targetEl = getScoreEl(p);
+      if (pA && pB && targetEl) {
+        lastOrbTimeByPlayer[p] = now;
+        spawnScoreOrb(
+          (pA.x + pB.x) / 2,
+          (pA.y + pB.y) / 2,
+          targetEl,
+          {
+            color: (PLAYER_COLORS[p] || PLAYER_COLORS[1]).clash,
+            amount: gain,
+            duration: orbDuration,
+          }
+        );
+      }
+    }
+  }
+
   const lastEvent = events[events.length - 1];
   const bounceKeys =
     animationsEnabled && profile.enableBadgeBounce && lastEvent.type === 'expand'
       ? new Set([lastEvent.toKey])
       : null;
 
-  syncUI({ bounceAreaKeys: bounceKeys });
+  syncUI({ bounceAreaKeys: bounceKeys, bigScorePlayers });
 
   if (animationsEnabled) {
     if (events.length === 1) {
@@ -986,7 +1192,7 @@ function renderPips(container, placed, total) {
   }
 }
 
-function syncUI({ bounceAreaKeys = null } = {}) {
+function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
   recordMatchCompletionIfNeeded();
 
   const names = getPlayerNames();
@@ -1007,9 +1213,9 @@ function syncUI({ bounceAreaKeys = null } = {}) {
   dom.labelP2.textContent = names[2];
   if (is3P && dom.labelP3) dom.labelP3.textContent = names[3];
 
-  animateScoreTo(dom.scoreP1, 1, state.scores[1]);
-  animateScoreTo(dom.scoreP2, 2, state.scores[2]);
-  if (is3P) animateScoreTo(dom.scoreP3, 3, state.scores[3] || 0);
+  animateScoreTo(dom.scoreP1, 1, state.scores[1], { big: Boolean(bigScorePlayers?.has(1)) });
+  animateScoreTo(dom.scoreP2, 2, state.scores[2], { big: Boolean(bigScorePlayers?.has(2)) });
+  if (is3P) animateScoreTo(dom.scoreP3, 3, state.scores[3] || 0, { big: Boolean(bigScorePlayers?.has(3)) });
 
   const h1 = ownedCounts[1];
   const h2 = ownedCounts[2];
@@ -1040,6 +1246,136 @@ function syncUI({ bounceAreaKeys = null } = {}) {
   const isPrep = state.phase === 'prep';
   const isFighting = state.phase === 'fighting';
   const isFinished = state.phase === 'finished';
+
+  // Starting turn-order badges (shown cleanly during Prep)
+  const turnOrder = Array.isArray(state.turnOrder) && state.turnOrder.length === numPlayers
+    ? state.turnOrder
+    : Array.from({ length: numPlayers }, (_, i) => i + 1);
+  const rankLabels = ['1ST', '2ND', '3RD'];
+  for (let p = 1; p <= 3; p++) {
+    const orderEl = getOrderEl(p);
+    if (!orderEl) continue;
+    if (!isPrep || p > numPlayers) {
+      orderEl.hidden = true;
+      continue;
+    }
+    const rank = turnOrder.indexOf(p);
+    orderEl.hidden = false;
+    orderEl.textContent = rankLabels[rank >= 0 ? rank : p - 1] || `${rank + 1}TH`;
+    orderEl.classList.toggle('is-first', rank === 0);
+  }
+
+  // Live scoring dominance metrics (leader crown, lead/behind/tied badges, meters, tug bar)
+  let totalScore = 0;
+  let maxScore = -Infinity;
+  let runnerUpScore = -Infinity;
+  let leader = null;
+  let leadersCount = 0;
+  for (let p = 1; p <= numPlayers; p++) {
+    const sc = state.scores[p] || 0;
+    totalScore += sc;
+    if (sc > maxScore) {
+      runnerUpScore = maxScore;
+      maxScore = sc;
+      leader = p;
+      leadersCount = 1;
+    } else if (sc === maxScore) {
+      runnerUpScore = sc;
+      leadersCount += 1;
+    } else if (sc > runnerUpScore) {
+      runnerUpScore = sc;
+    }
+  }
+  const uniqueLeader = (totalScore > 0 && leadersCount === 1) ? leader : null;
+  const leadGap = uniqueLeader !== null ? maxScore - Math.max(0, runnerUpScore) : 0;
+
+  if (isFighting && currentLeader !== null && uniqueLeader !== null && uniqueLeader !== currentLeader) {
+    const newLeaderFlank = getFlankEl(uniqueLeader);
+    if (newLeaderFlank) bounceElement(newLeaderFlank, 'is-lead-flip', 460);
+    if (dom.scoreTug) bounceElement(dom.scoreTug, 'is-lead-shift', 420);
+    const wrap = getScoreWrapEl(uniqueLeader);
+    if (animationsEnabled && wrap) {
+      const rect = wrap.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        spawnSparkleBurst(rect.left + rect.width / 2, rect.top + rect.height / 2, {
+          color: '#FFD43B',
+          count: 8,
+          spread: 44,
+        });
+      }
+    }
+  }
+  currentLeader = isFighting ? uniqueLeader : null;
+
+  for (let p = 1; p <= numPlayers; p++) {
+    const flank = getFlankEl(p);
+    const crown = getCrownEl(p);
+    const wrap = getScoreWrapEl(p);
+    const caption = getScoreCaptionEl(p);
+    const meter = getScoreMeterEl(p);
+    const sc = state.scores[p] || 0;
+    const isLeading = (isFighting || isFinished) && uniqueLeader === p;
+
+    if (flank) flank.classList.toggle('is-leading', isLeading);
+    if (crown) crown.hidden = !isLeading;
+    if (wrap) wrap.classList.toggle('is-hot', isFighting && (scoringStreak[p] || 0) >= 3);
+
+    if (caption) {
+      caption.classList.remove('is-lead', 'is-behind', 'is-tied');
+      if (isPrep || totalScore === 0) {
+        caption.textContent = 'POINTS';
+      } else if (uniqueLeader === p) {
+        caption.textContent = `+${leadGap} LEAD`;
+        caption.classList.add('is-lead');
+      } else if (sc === maxScore) {
+        caption.textContent = 'TIED';
+        caption.classList.add('is-tied');
+      } else {
+        caption.textContent = `-${maxScore - sc}`;
+        caption.classList.add('is-behind');
+      }
+    }
+
+    if (meter) {
+      const pct = (isFighting || isFinished) && totalScore > 0
+        ? (sc > 0 ? Math.max(4, (sc / totalScore) * 100) : 0)
+        : 0;
+      meter.style.width = `${pct.toFixed(1)}%`;
+    }
+  }
+
+  if (dom.scoreTug) {
+    dom.scoreTug.hidden = isPrep;
+    if (!isPrep) {
+      const segs = [dom.tugSegP1, dom.tugSegP2, dom.tugSegP3];
+      for (let i = 0; i < 3; i++) {
+        const seg = segs[i];
+        const p = i + 1;
+        if (!seg) continue;
+        if (p > numPlayers) {
+          seg.hidden = true;
+          continue;
+        }
+        seg.hidden = false;
+        const sc = state.scores[p] || 0;
+        const grow = totalScore === 0 ? 1 : (sc > 0 ? Math.max(sc / totalScore, 0.03) : 0);
+        seg.style.flexGrow = String(grow);
+      }
+      if (dom.tugLeadPill) {
+        dom.tugLeadPill.classList.remove('is-p1', 'is-p2', 'is-p3', 'is-tied');
+        if (totalScore === 0) {
+          dom.tugLeadPill.textContent = 'CLASH!';
+          dom.tugLeadPill.classList.add('is-tied');
+        } else if (uniqueLeader === null) {
+          dom.tugLeadPill.textContent = 'TIED';
+          dom.tugLeadPill.classList.add('is-tied');
+        } else {
+          dom.tugLeadPill.textContent = `${getShortLeaderLabel(uniqueLeader)} +${leadGap}`;
+          dom.tugLeadPill.classList.add(`is-p${uniqueLeader}`);
+        }
+      }
+    }
+  }
 
   const p1Active = isPrep && state.currentPlayer === 1;
   const p2Active = isPrep && state.currentPlayer === 2;
@@ -1080,7 +1416,11 @@ function syncUI({ bounceAreaKeys = null } = {}) {
   }
 
   if (ranked1v1 || is3P) {
-    const activeElo = is3P ? playerElo3P : playerElo;
+    const bucket = getActiveEloBucket();
+    const bucketKey = getEloBucketKey(bucket.numPlayers, bucket.preset);
+    const hexCount = ELO_HEX_COUNT_BY_PRESET[bucket.preset];
+    const bucketTag = formatEloBucketTag(bucket.numPlayers, bucket.preset);
+    const activeElo = getActivePlayerElo();
     const oppElo = getOpponentElo(state.mode);
     const diff = getAIDifficulty();
     const oppTag = is3P
@@ -1088,14 +1428,19 @@ function syncUI({ bounceAreaKeys = null } = {}) {
       : (diff === 'easy' || diff === 'random' ? 'Easy' : diff === 'medium' || diff === 'fast' ? 'Medium' : 'Hard');
     dom.eloRowP1.hidden = false;
     dom.eloRowP2.hidden = false;
-    dom.eloRowP1.setAttribute('aria-label', is3P ? 'Your 3P Elo rating' : 'Your Elo rating');
+    dom.eloRowP1.setAttribute('aria-label', `Your ${bucket.numPlayers}P ${hexCount}-Hex Elo rating`);
+    dom.eloRowP1.title = formatAllBucketsTooltip(bucketKey);
     dom.eloRowP2.setAttribute(
       'aria-label',
       is3P ? `Computers Elo rating (${oppElo} each)` : `${oppTag} Computer Elo rating (${oppElo})`
     );
-    if (dom.eloTagP1) dom.eloTagP1.textContent = is3P ? '3P YOU' : 'YOU';
+    if (dom.eloTagP1) dom.eloTagP1.textContent = bucketTag;
     if (dom.eloTagP2) dom.eloTagP2.textContent = oppTag;
     dom.eloP1.textContent = formatElo(activeElo);
+    if (lastDisplayedEloBucketKey !== null && lastDisplayedEloBucketKey !== bucketKey) {
+      popCounter(dom.eloP1);
+    }
+    lastDisplayedEloBucketKey = bucketKey;
     dom.eloP2.textContent = formatElo(oppElo);
 
     if (isFinished && lastEloChange) {
@@ -1106,7 +1451,7 @@ function syncUI({ bounceAreaKeys = null } = {}) {
       dom.eloDeltaP1.className = `elo-delta ${signClass}`;
       dom.verdictEloSep.hidden = false;
       dom.verdictElo.hidden = false;
-      dom.verdictElo.textContent = is3P ? `${deltaText} 3P ELO` : `${deltaText} ELO`;
+      dom.verdictElo.textContent = `${deltaText} ${bucket.numPlayers}P·${hexCount} ELO`;
       dom.verdictElo.className = `verdict-elo ${signClass}`;
       if (is3P && Array.isArray(lastEloChange.matchups) && lastEloChange.matchups.length >= 2) {
         const [m1, m2] = lastEloChange.matchups;

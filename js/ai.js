@@ -125,6 +125,11 @@ function chooseMultiPlayerAIMove(state, difficulty, rng, options = {}) {
     return board.idxToKey[ply1[0].idx];
   }
 
+  const hasOpponentStone = owner.some((o) => o !== 0 && o !== me);
+  if (!hasOpponentStone) {
+    return board.idxToKey[ply1[0].idx];
+  }
+
   const shortlist = ply1.slice(0, Math.min(options.topK || 8, ply1.length));
   const numCands = shortlist.length;
   const candidateBoards = shortlist.map((cand) => {

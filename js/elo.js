@@ -224,3 +224,80 @@ export function loadPlayer3PElo(storage = globalThis.localStorage) {
 export function savePlayer3PElo(rating, storage = globalThis.localStorage) {
   return savePlayerElo(rating, storage, ELO_3P_STORAGE_KEY);
 }
+
+export const ELO_BOARD_PRESETS = Object.freeze(['small', 'standard', 'large']);
+export const ELO_PLAYER_COUNTS = Object.freeze([2, 3]);
+export const ELO_HEX_COUNT_BY_PRESET = Object.freeze({
+  small: 37,
+  standard: 61,
+  large: 91,
+});
+
+/**
+ * Normalizes a board preset ID to 'small' | 'standard' | 'large'.
+ */
+export function normalizeEloPreset(preset) {
+  return ELO_BOARD_PRESETS.includes(preset) ? preset : 'standard';
+}
+
+/**
+ * Normalizes a player count to 2 or 3.
+ */
+export function normalizeEloPlayerCount(numPlayers) {
+  return numPlayers === 3 ? 3 : 2;
+}
+
+/**
+ * Returns the canonical bucket key for a player count and board preset (e.g. '2p:standard').
+ */
+export function getEloBucketKey(numPlayers = 2, preset = 'standard') {
+  const n = normalizeEloPlayerCount(numPlayers);
+  const p = normalizeEloPreset(preset);
+  return `${n}p:${p}`;
+}
+
+/**
+ * Returns the independent localStorage key for a player count and board preset (v3 fresh start).
+ */
+export function getEloStorageKey(numPlayers = 2, preset = 'standard') {
+  const n = normalizeEloPlayerCount(numPlayers);
+  const p = normalizeEloPreset(preset);
+  return `hexclash.elo.${n}p.${p}.v3`;
+}
+
+/**
+ * Formats a compact bucket tag for the top-bar Elo badge (e.g. '2P · 61', '3P · 91').
+ */
+export function formatEloBucketTag(numPlayers = 2, preset = 'standard') {
+  const n = normalizeEloPlayerCount(numPlayers);
+  const p = normalizeEloPreset(preset);
+  return `${n}P · ${ELO_HEX_COUNT_BY_PRESET[p]}`;
+}
+
+/**
+ * Loads the persisted Elo rating for a specific player-count & board-size bucket.
+ */
+export function loadBucketElo({ numPlayers = 2, preset = 'standard' } = {}, storage = globalThis.localStorage) {
+  return loadPlayerElo(storage, getEloStorageKey(numPlayers, preset));
+}
+
+/**
+ * Persists the Elo rating for a specific player-count & board-size bucket.
+ */
+export function saveBucketElo(rating, { numPlayers = 2, preset = 'standard' } = {}, storage = globalThis.localStorage) {
+  return savePlayerElo(rating, storage, getEloStorageKey(numPlayers, preset));
+}
+
+/**
+ * Loads all 6 independent Elo bucket ratings (2P/3P × small/standard/large).
+ */
+export function loadAllBucketElos(storage = globalThis.localStorage) {
+  const map = {};
+  for (const numPlayers of ELO_PLAYER_COUNTS) {
+    for (const preset of ELO_BOARD_PRESETS) {
+      map[getEloBucketKey(numPlayers, preset)] = loadBucketElo({ numPlayers, preset }, storage);
+    }
+  }
+  return map;
+}
+

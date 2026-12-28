@@ -6,18 +6,29 @@ import {
   AI_ELO_BY_DIFFICULTY,
   DEFAULT_ELO,
   ELO_3P_STORAGE_KEY,
+  ELO_BOARD_PRESETS,
+  ELO_HEX_COUNT_BY_PRESET,
   ELO_K,
+  ELO_PLAYER_COUNTS,
   ELO_STORAGE_KEY,
   WIN_BONUS_POINTS,
   calculateEloChange,
   calculateMultiPlayerEloChange,
   expectedScore,
   formatElo,
+  formatEloBucketTag,
   formatEloDelta,
   getDeltaSignClass,
+  getEloBucketKey,
+  getEloStorageKey,
   getOpponentElo,
+  loadAllBucketElos,
+  loadBucketElo,
   loadPlayer3PElo,
   loadPlayerElo,
+  normalizeEloPlayerCount,
+  normalizeEloPreset,
+  saveBucketElo,
   savePlayer3PElo,
   savePlayerElo,
 } from '../js/elo.js';
@@ -426,3 +437,79 @@ test('AI_ELO_BY_DIFFICULTY and getOpponentElo map Easy/Medium/Hard and legacy mo
   });
   assert.ok(win3PHard.delta > win3PEasy.delta);
 });
+
+test('Elo buckets are independent across all 6 (playerCount x boardSize) combinations', () => {
+  assert.deepEqual(ELO_PLAYER_COUNTS, [2, 3]);
+  assert.deepEqual(ELO_BOARD_PRESETS, ['small', 'standard', 'large']);
+  assert.deepEqual(ELO_HEX_COUNT_BY_PRESET, { small: 37, standard: 61, large: 91 });
+
+  assert.equal(normalizeEloPreset('small'), 'small');
+  assert.equal(normalizeEloPreset('large'), 'large');
+  assert.equal(normalizeEloPreset('invalid'), 'standard');
+  assert.equal(normalizeEloPlayerCount(3), 3);
+  assert.equal(normalizeEloPlayerCount(2), 2);
+  assert.equal(normalizeEloPlayerCount(9), 2);
+
+  assert.equal(formatEloBucketTag(2, 'small'), '2P · 37');
+  assert.equal(formatEloBucketTag(2, 'standard'), '2P · 61');
+  assert.equal(formatEloBucketTag(2, 'large'), '2P · 91');
+  assert.equal(formatEloBucketTag(3, 'small'), '3P · 37');
+  assert.equal(formatEloBucketTag(3, 'standard'), '3P · 61');
+  assert.equal(formatEloBucketTag(3, 'large'), '3P · 91');
+
+  const keys = new Set();
+  for (const n of ELO_PLAYER_COUNTS) {
+    for (const p of ELO_BOARD_PRESETS) {
+      const k = getEloStorageKey(n, p);
+      assert.ok(k.endsWith('.v3'), `Expected v3 key, got ${k}`);
+      assert.ok(!keys.has(k), `Duplicate storage key: ${k}`);
+      keys.add(k);
+    }
+  }
+  assert.equal(keys.size, 6);
+
+  const storage = createMemoryStorage({
+    [ELO_STORAGE_KEY]: JSON.stringify({ rating: 2150 }),
+    [ELO_3P_STORAGE_KEY]: JSON.stringify({ rating: 1920 }),
+  });
+
+  // Fresh v3 buckets start at DEFAULT_ELO regardless of legacy v2 keys
+  const initialAll = loadAllBucketElos(storage);
+  for (const n of ELO_PLAYER_COUNTS) {
+    for (const p of ELO_BOARD_PRESETS) {
+      assert.equal(initialAll[getEloBucketKey(n, p)], DEFAULT_ELO);
+    }
+  }
+
+  const ratings = {
+    '2p:small': 2012.5,
+    '2p:standard': 2034.25,
+    '2p:large': 1988.75,
+    '3p:small': 2050,
+    '3p:standard': 1975.1,
+    '3p:large': 2102.8,
+  };
+  for (const n of ELO_PLAYER_COUNTS) {
+    for (const p of ELO_BOARD_PRESETS) {
+      const bk = getEloBucketKey(n, p);
+      assert.equal(saveBucketElo(ratings[bk], { numPlayers: n, preset: p }, storage), true);
+    }
+  }
+
+  const loadedAll = loadAllBucketElos(storage);
+  assert.deepEqual(loadedAll, ratings);
+  for (const n of ELO_PLAYER_COUNTS) {
+    for (const p of ELO_BOARD_PRESETS) {
+      const bk = getEloBucketKey(n, p);
+      assert.equal(loadBucketElo({ numPlayers: n, preset: p }, storage), ratings[bk]);
+    }
+  }
+
+  const throwingStorage = {
+    getItem() { throw new Error('blocked'); },
+    setItem() { throw new Error('quota'); },
+  };
+  assert.equal(loadBucketElo({ numPlayers: 3, preset: 'large' }, throwingStorage), DEFAULT_ELO);
+  assert.equal(saveBucketElo(2015, { numPlayers: 2, preset: 'small' }, throwingStorage), false);
+});
+

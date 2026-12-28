@@ -9,6 +9,7 @@ import {
   isLegalPlacement,
   placeMarker,
   runToCompletion,
+  shuffleTurnOrder,
   stepTick,
 } from '../js/engine.js';
 import { chooseAIMove } from '../js/ai.js';
@@ -551,4 +552,93 @@ test('3-player AI plays full games cleanly with low latency on large (91) boards
   console.log(`3P AI avg latency: ${avgMs.toFixed(1)}ms/move across ${moves} moves`);
   assert.ok(avgMs < 80, `Expected 3P AI < 80ms/move, got ${avgMs.toFixed(1)}ms`);
 });
+
+test('shuffleTurnOrder and randomizeOrder cover all 2P and 3P permutations', () => {
+  const rng2 = mulberry32(42);
+  const seen2 = new Set();
+  for (let i = 0; i < 60; i++) {
+    const order = shuffleTurnOrder(2, rng2);
+    assert.equal(order.length, 2);
+    seen2.add(order.join(','));
+  }
+  assert.deepEqual([...seen2].sort(), ['1,2', '2,1']);
+
+  const rng3 = mulberry32(101);
+  const seen3 = new Set();
+  for (let i = 0; i < 180; i++) {
+    const order = shuffleTurnOrder(3, rng3);
+    assert.equal(order.length, 3);
+    seen3.add(order.join(','));
+  }
+  assert.deepEqual([...seen3].sort(), ['1,2,3', '1,3,2', '2,1,3', '2,3,1', '3,1,2', '3,2,1']);
+
+  const starters = new Set();
+  const rngGame = mulberry32(777);
+  for (let i = 0; i < 80; i++) {
+    const st = createGame({ preset: 'small', mode: 'ai-3p-easy', randomizeOrder: true, rng: rngGame });
+    assert.equal(st.currentPlayer, st.startingPlayer);
+    assert.equal(st.turnOrder[0], st.startingPlayer);
+    starters.add(st.startingPlayer);
+  }
+  assert.deepEqual([...starters].sort(), [1, 2, 3]);
+});
+
+test('explicit turnOrder cycles placeMarker accurately in 2P and 3P and transitions cleanly', () => {
+  // 2P reversed order [2, 1]
+  {
+    const state = createGame({ preset: 'small', turnOrder: [2, 1] });
+    assert.deepEqual(state.turnOrder, [2, 1]);
+    assert.equal(state.startingPlayer, 2);
+    assert.equal(state.currentPlayer, 2);
+    const picks = [keyFor(-3, 0), keyFor(3, 0), keyFor(0, -3), keyFor(0, 3), keyFor(-3, 3), keyFor(3, -3)];
+    const expected = [2, 1, 2, 1, 2, 1];
+    for (let i = 0; i < picks.length; i++) {
+      assert.equal(state.currentPlayer, expected[i]);
+      const res = placeMarker(state, picks[i]);
+      assert.equal(res.ok, true);
+      assert.equal(res.player, expected[i]);
+      assert.equal(res.transitionedToFight, i === picks.length - 1);
+    }
+    assert.equal(state.phase, 'fighting');
+  }
+
+  // 3P custom order [3, 1, 2] and [2, 3, 1]
+  for (const order of [[3, 1, 2], [2, 3, 1]]) {
+    const state = createGame({ preset: 'small', mode: 'ai-3p', turnOrder: order });
+    assert.deepEqual(state.turnOrder, order);
+    assert.equal(state.startingPlayer, order[0]);
+    const picks = [
+      keyFor(-3, 0), keyFor(3, 0), keyFor(0, -3),
+      keyFor(0, 3), keyFor(-3, 3), keyFor(3, -3),
+      keyFor(-2, 0), keyFor(2, 0), keyFor(0, -2),
+    ];
+    for (let i = 0; i < picks.length; i++) {
+      const expectedP = order[i % 3];
+      assert.equal(state.currentPlayer, expectedP);
+      const res = placeMarker(state, picks[i]);
+      assert.equal(res.ok, true);
+      assert.equal(res.player, expectedP);
+      assert.equal(res.transitionedToFight, i === picks.length - 1);
+    }
+    assert.equal(state.phase, 'fighting');
+    assert.deepEqual(state.markersPlaced, { 1: 3, 2: 3, 3: 3 });
+  }
+});
+
+test('3P AI handles moving first on an empty board cleanly and quickly', () => {
+  const rng = mulberry32(314);
+  for (const diff of ['easy', 'medium', 'hard']) {
+    const state = createGame({ preset: 'standard', mode: `ai-3p-${diff}`, turnOrder: [2, 3, 1] });
+    const t0 = performance.now();
+    const move = chooseAIMove(state, diff, rng);
+    const dt = performance.now() - t0;
+    assert.ok(state.validKeys.has(move), `Expected valid hex for 3P ${diff}, got ${move}`);
+    assert.ok(dt < 200, `Expected fast 3P ${diff} opening move, took ${dt.toFixed(1)}ms`);
+    const res = placeMarker(state, move);
+    assert.equal(res.ok, true);
+    assert.equal(res.player, 2);
+    assert.equal(state.currentPlayer, 3);
+  }
+});
+
 

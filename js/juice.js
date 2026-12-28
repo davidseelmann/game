@@ -48,9 +48,94 @@ export function bounceElement(el, className = 'is-bouncing', durationMs = 340) {
 /**
  * Triggers a crisp scale pop-flash on a counter/resource badge.
  */
-export function popCounter(el) {
+export function popCounter(el, { big = false } = {}) {
   if (!el || prefersReducedMotion()) return;
-  bounceElement(el, 'is-popping', 290);
+  if (big) {
+    el.classList.remove('is-popping');
+    bounceElement(el, 'is-popping-big', 340);
+  } else {
+    el.classList.remove('is-popping-big');
+    bounceElement(el, 'is-popping', 290);
+  }
+}
+
+/**
+ * Spawns a floating +delta score badge inside a score card's floater container.
+ */
+export function spawnScoreDeltaFloater(containerEl, delta, { player = 1, big = false } = {}) {
+  if (!containerEl || !Number.isFinite(delta) || delta <= 0) return;
+  if (prefersReducedMotion()) return;
+
+  while (containerEl.childElementCount >= 3 && containerEl.firstChild) {
+    containerEl.removeChild(containerEl.firstChild);
+  }
+
+  const badge = document.createElement('span');
+  badge.className = `score-delta-float is-p${player}${big ? ' is-big' : ''} text-stroke`;
+  badge.textContent = `+${Math.round(delta)}`;
+  containerEl.appendChild(badge);
+  setTimeout(() => badge.remove(), 660);
+}
+
+/**
+ * Launches a glowing score orb along a curved Bezier arc from a clash point to a score counter.
+ */
+export function spawnScoreOrb(fromX, fromY, targetEl, {
+  color = '#FFF066',
+  amount = 1,
+  duration = 300,
+  onArrive = null,
+} = {}) {
+  if (!targetEl || !Number.isFinite(fromX) || !Number.isFinite(fromY)) return;
+  if (prefersReducedMotion()) {
+    if (typeof onArrive === 'function') onArrive();
+    return;
+  }
+
+  const rect = targetEl.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return;
+
+  const toX = rect.left + rect.width / 2;
+  const toY = rect.top + rect.height / 2;
+  const midX = (fromX + toX) / 2;
+  const ctrlX = midX + (fromX < toX ? -24 : 24);
+  const ctrlY = Math.min(fromY, toY) - 42 - Math.random() * 20;
+
+  const overlay = getOverlay();
+  enforceParticleBudget(overlay, 1);
+
+  const orb = document.createElement('span');
+  orb.className = 'fx-score-orb';
+  const baseScale = amount > 1 ? Math.min(1.42, 1 + (amount - 1) * 0.14) : 1;
+  orb.style.left = `${fromX.toFixed(1)}px`;
+  orb.style.top = `${fromY.toFixed(1)}px`;
+  orb.style.setProperty('--orb-color', color);
+  overlay.appendChild(orb);
+
+  const start = performance.now();
+
+  const step = (now) => {
+    const rawT = Math.min(1, (now - start) / duration);
+    const t = 1 - Math.pow(1 - rawT, 2.2);
+    const inv = 1 - t;
+
+    const x = inv * inv * fromX + 2 * inv * t * ctrlX + t * t * toX;
+    const y = inv * inv * fromY + 2 * inv * t * ctrlY + t * t * toY;
+    const scale = baseScale * (0.72 + Math.sin(t * Math.PI) * 0.52);
+
+    orb.style.transform = `translate3d(${(x - fromX).toFixed(1)}px, ${(y - fromY).toFixed(1)}px, 0) scale(${scale.toFixed(2)})`;
+    orb.style.opacity = rawT > 0.86 ? ((1 - rawT) / 0.14).toFixed(2) : '1';
+
+    if (rawT < 1) {
+      requestAnimationFrame(step);
+    } else {
+      orb.remove();
+      spawnSparkleBurst(toX, toY, { color, count: 3, spread: 20 });
+      if (typeof onArrive === 'function') onArrive();
+    }
+  };
+
+  requestAnimationFrame(step);
 }
 
 /**

@@ -18,11 +18,60 @@ function createPlayerMap(numPlayers, initial = 0) {
 }
 
 /**
+ * Returns a uniformly shuffled turn order array [1..numPlayers] via Fisher-Yates.
+ */
+export function shuffleTurnOrder(numPlayers = 2, rng = Math.random) {
+  const order = [];
+  for (let p = 1; p <= numPlayers; p++) {
+    order.push(p);
+  }
+  for (let i = order.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = order[i];
+    order[i] = order[j];
+    order[j] = tmp;
+  }
+  return order;
+}
+
+function isValidTurnOrder(turnOrder, numPlayers) {
+  if (!Array.isArray(turnOrder) || turnOrder.length !== numPlayers) return false;
+  const seen = new Set();
+  for (const p of turnOrder) {
+    if (!Number.isInteger(p) || p < 1 || p > numPlayers || seen.has(p)) return false;
+    seen.add(p);
+  }
+  return seen.size === numPlayers;
+}
+
+function resolveTurnOrder(numPlayers, turnOrder, randomizeOrder, rng) {
+  if (isValidTurnOrder(turnOrder, numPlayers)) {
+    return turnOrder.slice();
+  }
+  if (randomizeOrder) {
+    return shuffleTurnOrder(numPlayers, rng);
+  }
+  const order = [];
+  for (let p = 1; p <= numPlayers; p++) {
+    order.push(p);
+  }
+  return order;
+}
+
+/**
  * Create a new HexClash game state.
  */
-export function createGame({ preset = 'standard', mode = 'ai-tactical', numPlayers } = {}) {
+export function createGame({
+  preset = 'standard',
+  mode = 'ai-tactical',
+  numPlayers,
+  turnOrder = null,
+  randomizeOrder = false,
+  rng = Math.random,
+} = {}) {
   const config = PRESETS[preset] || PRESETS.standard;
   const playerCount = numPlayers ?? (typeof mode === 'string' && mode.startsWith('ai-3p') ? 3 : 2);
+  const resolvedOrder = resolveTurnOrder(playerCount, turnOrder, randomizeOrder, rng);
   const coords = generateBoard(config.radius);
   const coordMap = new Map();
   const validKeys = new Set();
@@ -52,7 +101,9 @@ export function createGame({ preset = 'standard', mode = 'ai-tactical', numPlaye
     cells,
     seedKeys: new Set(),
     phase: 'prep', // 'prep' | 'fighting' | 'finished'
-    currentPlayer: 1,
+    turnOrder: resolvedOrder,
+    startingPlayer: resolvedOrder[0],
+    currentPlayer: resolvedOrder[0],
     markersPlaced: createPlayerMap(playerCount, 0),
     scores: createPlayerMap(playerCount, 0),
     stats: {
@@ -146,8 +197,13 @@ export function placeMarker(state, key) {
     };
   }
 
+  const order = Array.isArray(state.turnOrder) && state.turnOrder.length === n
+    ? state.turnOrder
+    : Array.from({ length: n }, (_, i) => i + 1);
+  const currentIdx = order.indexOf(player);
+  const baseIdx = currentIdx >= 0 ? currentIdx : 0;
   for (let offset = 1; offset <= n; offset++) {
-    const candidate = ((player - 1 + offset) % n) + 1;
+    const candidate = order[(baseIdx + offset) % n];
     if (state.markersPlaced[candidate] < state.markersPerPlayer) {
       state.currentPlayer = candidate;
       break;

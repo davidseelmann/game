@@ -22,21 +22,21 @@
   <script type="importmap">
     {
       "imports": {
-        "./js/engine.js": "./js/engine.js?v=20261227-13",
-        "./js/ai.js": "./js/ai.js?v=20261227-13",
-        "./js/ai-weights.js": "./js/ai-weights.js?v=20261227-13",
-        "./js/fast-sim.js": "./js/fast-sim.js?v=20261227-13",
-        "./js/elo.js": "./js/elo.js?v=20261227-13",
-        "./js/hex.js": "./js/hex.js?v=20261227-13",
-        "./js/renderer.js": "./js/renderer.js?v=20261227-13",
-        "./js/juice.js": "./js/juice.js?v=20261227-13",
-        "./js/achievements.js": "./js/achievements.js?v=20261227-13",
-        "./js/prefs.js": "./js/prefs.js?v=20261227-13",
-        "./js/speed.js": "./js/speed.js?v=20261227-13"
+        "./js/engine.js": "./js/engine.js?v=20261228-1",
+        "./js/ai.js": "./js/ai.js?v=20261228-1",
+        "./js/ai-weights.js": "./js/ai-weights.js?v=20261228-1",
+        "./js/fast-sim.js": "./js/fast-sim.js?v=20261228-1",
+        "./js/elo.js": "./js/elo.js?v=20261228-1",
+        "./js/hex.js": "./js/hex.js?v=20261228-1",
+        "./js/renderer.js": "./js/renderer.js?v=20261228-1",
+        "./js/juice.js": "./js/juice.js?v=20261228-1",
+        "./js/achievements.js": "./js/achievements.js?v=20261228-1",
+        "./js/prefs.js": "./js/prefs.js?v=20261228-1",
+        "./js/speed.js": "./js/speed.js?v=20261228-1"
       }
     }
   </script>
-  <link rel="stylesheet" href="./styles.css?v=20261227-13" />
+  <link rel="stylesheet" href="./styles.css?v=20261228-1" />
 </head>
 <body>
   <!-- Rich Deep Twilight-Slate Tabletop Arena Atmosphere -->
@@ -92,7 +92,7 @@
             </svg>
           </span>
           <span class="resource-copy">
-            <span id="elo-tag-p1" class="elo-tag">YOU</span>
+            <span id="elo-tag-p1" class="elo-tag">2P · 61</span>
             <strong id="elo-p1" class="elo-value text-stroke">2000</strong>
           </span>
           <span id="elo-delta-p1" class="elo-delta" hidden></span>
@@ -193,11 +193,23 @@
         <div class="flank-head">
           <span class="swatch swatch-p1" aria-hidden="true"></span>
           <span id="label-p1" class="flank-name text-stroke">You</span>
+          <span id="order-p1" class="order-badge is-first">1ST</span>
         </div>
 
-        <div class="flank-score-wrap">
+        <div id="score-wrap-p1" class="flank-score-wrap">
+          <span id="crown-p1" class="lead-crown" aria-hidden="true" hidden>
+            <svg viewBox="0 0 24 18" width="22" height="17" fill="none">
+              <path d="M2 15.5L4.2 5.2L8.8 9.8L12 2L15.2 9.8L19.8 5.2L22 15.5H2Z" fill="#FFD43B" stroke="#14161F" stroke-width="2.2" stroke-linejoin="round"/>
+              <rect x="3" y="14.2" width="18" height="2.6" rx="1.2" fill="#E58E00" stroke="#14161F" stroke-width="1.6"/>
+              <circle cx="12" cy="11.2" r="1.4" fill="#FFFDF0"/>
+            </svg>
+          </span>
+          <div id="score-floaters-p1" class="score-floaters" aria-hidden="true"></div>
           <div id="score-p1" class="flank-score text-stroke-lg">0</div>
-          <span class="score-caption">POINTS</span>
+          <span id="score-caption-p1" class="score-caption">POINTS</span>
+          <div class="score-meter-track" aria-hidden="true">
+            <div id="score-meter-p1" class="score-meter-fill is-p1"></div>
+          </div>
         </div>
 
         <div class="flank-stats-bar">
@@ -211,8 +223,17 @@
         <span id="turn-ribbon-p1" class="turn-ribbon text-stroke">YOUR TURN!</span>
       </aside>
 
-      <!-- Hero Tactile 3D Hex Board + Floating Turn Toast Banner -->
+      <!-- Hero Tactile 3D Hex Board + Live Score Dominance Bar + Floating Turn Toast Banner -->
       <section class="board-hero" aria-label="Hex board">
+        <div id="score-tug" class="score-tug" aria-label="Live score dominance" hidden>
+          <div class="score-tug-track">
+            <div id="tug-seg-p1" class="tug-seg tug-seg-p1"></div>
+            <div id="tug-seg-p2" class="tug-seg tug-seg-p2"></div>
+            <div id="tug-seg-p3" class="tug-seg tug-seg-p3" hidden></div>
+            <span class="score-tug-gloss" aria-hidden="true"></span>
+          </div>
+          <span id="tug-lead-pill" class="tug-lead-pill is-tied text-stroke">CLASH!</span>
+        </div>
         <div id="turn-toast" class="turn-toast" aria-live="polite" hidden></div>
         <svg
           id="hex-board"
@@ -257,11 +278,23 @@
         <div class="flank-head">
           <span class="swatch swatch-p2" aria-hidden="true"></span>
           <span id="label-p2" class="flank-name text-stroke">Easy Computer</span>
+          <span id="order-p2" class="order-badge">2ND</span>
         </div>
 
-        <div class="flank-score-wrap">
+        <div id="score-wrap-p2" class="flank-score-wrap">
+          <span id="crown-p2" class="lead-crown" aria-hidden="true" hidden>
+            <svg viewBox="0 0 24 18" width="22" height="17" fill="none">
+              <path d="M2 15.5L4.2 5.2L8.8 9.8L12 2L15.2 9.8L19.8 5.2L22 15.5H2Z" fill="#FFD43B" stroke="#14161F" stroke-width="2.2" stroke-linejoin="round"/>
+              <rect x="3" y="14.2" width="18" height="2.6" rx="1.2" fill="#E58E00" stroke="#14161F" stroke-width="1.6"/>
+              <circle cx="12" cy="11.2" r="1.4" fill="#FFFDF0"/>
+            </svg>
+          </span>
+          <div id="score-floaters-p2" class="score-floaters" aria-hidden="true"></div>
           <div id="score-p2" class="flank-score text-stroke-lg">0</div>
-          <span class="score-caption">POINTS</span>
+          <span id="score-caption-p2" class="score-caption">POINTS</span>
+          <div class="score-meter-track" aria-hidden="true">
+            <div id="score-meter-p2" class="score-meter-fill is-p2"></div>
+          </div>
         </div>
 
         <div class="flank-stats-bar">
@@ -296,11 +329,23 @@
         <div class="flank-head">
           <span class="swatch swatch-p3" aria-hidden="true"></span>
           <span id="label-p3" class="flank-name text-stroke">Computer 2</span>
+          <span id="order-p3" class="order-badge">3RD</span>
         </div>
 
-        <div class="flank-score-wrap">
+        <div id="score-wrap-p3" class="flank-score-wrap">
+          <span id="crown-p3" class="lead-crown" aria-hidden="true" hidden>
+            <svg viewBox="0 0 24 18" width="22" height="17" fill="none">
+              <path d="M2 15.5L4.2 5.2L8.8 9.8L12 2L15.2 9.8L19.8 5.2L22 15.5H2Z" fill="#FFD43B" stroke="#14161F" stroke-width="2.2" stroke-linejoin="round"/>
+              <rect x="3" y="14.2" width="18" height="2.6" rx="1.2" fill="#E58E00" stroke="#14161F" stroke-width="1.6"/>
+              <circle cx="12" cy="11.2" r="1.4" fill="#FFFDF0"/>
+            </svg>
+          </span>
+          <div id="score-floaters-p3" class="score-floaters" aria-hidden="true"></div>
           <div id="score-p3" class="flank-score text-stroke-lg">0</div>
-          <span class="score-caption">POINTS</span>
+          <span id="score-caption-p3" class="score-caption">POINTS</span>
+          <div class="score-meter-track" aria-hidden="true">
+            <div id="score-meter-p3" class="score-meter-fill is-p3"></div>
+          </div>
         </div>
 
         <div class="flank-stats-bar">
@@ -483,7 +528,7 @@
             </span>
             <div class="rule-card-copy">
               <strong class="text-stroke">3. Win &amp; Elo</strong>
-              <p>Fill the board — highest score wins! Beat Easy (<em class="hl-gold">1800</em>), Medium (<em class="hl-gold">1900</em>), or Hard (<em class="hl-gold">2000 Elo</em>) for a <em class="hl-emerald">+100 pt</em> win bonus; 3P tracks its own Elo vs each Computer.</p>
+              <p>Fill the board — highest score wins! Beat Easy (<em class="hl-gold">1800</em>), Medium (<em class="hl-gold">1900</em>), or Hard (<em class="hl-gold">2000 Elo</em>) for a <em class="hl-emerald">+100 pt</em> win bonus. Elo is tracked separately for each board size (37 / 61 / 91) and player count (2P &amp; 3P).</p>
             </div>
           </div>
         </div>
@@ -579,6 +624,6 @@
   <!-- Dedicated Particle & Flying Star Overlay -->
   <div id="fx-overlay" class="fx-overlay" aria-hidden="true"></div>
 
-  <script type="module" src="./js/main.js?v=20261227-13"></script>
+  <script type="module" src="./js/main.js?v=20261228-1"></script>
 </body>
 </html>
