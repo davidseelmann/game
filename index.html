@@ -151,6 +151,27 @@
           </span>
         </div>
 
+        <button id="btn-wardrobe" class="btn-juicy btn-gold-pill btn-wardrobe-top" type="button" aria-label="Toybox Wardrobe & Themes">
+          <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
+          <span class="wardrobe-star-icon" aria-hidden="true">⭐</span>
+          <span id="toybox-stars-count" class="btn-label text-stroke">0</span>
+          <span id="wardrobe-badge" class="notif-dot" aria-hidden="true" hidden></span>
+        </button>
+
+        <button id="btn-sound-toggle" class="btn-juicy btn-royal btn-sound-top" type="button" aria-pressed="true" aria-label="Toggle sound">
+          <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
+          <svg id="sound-icon-on" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="#14161F" stroke-width="1.8"/>
+            <path d="M15.5 8.5a5 5 0 0 1 0 7" stroke="#FFF066"/>
+            <path d="M19 5.5a9.5 9.5 0 0 1 0 13" stroke="#FFFFFF"/>
+          </svg>
+          <svg id="sound-icon-off" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" hidden>
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="#9CA3AF" stroke="#14161F" stroke-width="1.8"/>
+            <line x1="22" y1="9" x2="16" y2="15" stroke="#FF7E78"/>
+            <line x1="16" y1="9" x2="22" y2="15" stroke="#FF7E78"/>
+          </svg>
+        </button>
+
         <button id="btn-achievements" class="btn-juicy btn-amber btn-ach-top" type="button" aria-label="Achievements">
           <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
           <svg class="ach-top-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
@@ -223,8 +244,16 @@
         <span id="turn-ribbon-p1" class="turn-ribbon text-stroke">YOUR TURN!</span>
       </aside>
 
-      <!-- Hero Tactile 3D Hex Board + Live Score Dominance Bar + Floating Turn Toast Banner -->
+      <!-- Hero Tactile 3D Hex Board + Fever Meter + Live Score Dominance Bar + Floating Turn Toast Banner -->
       <section class="board-hero" aria-label="Hex board">
+        <div id="fever-bar" class="fever-bar" aria-label="Rainbow Fever meter">
+          <span class="fever-icon" aria-hidden="true">🔥</span>
+          <div class="fever-track">
+            <div id="fever-fill" class="fever-fill"></div>
+            <span class="fever-gloss" aria-hidden="true"></span>
+          </div>
+          <span id="fever-label" class="fever-label text-stroke">FEVER</span>
+        </div>
         <div id="score-tug" class="score-tug" aria-label="Live score dominance" hidden>
           <div class="score-tug-track">
             <div id="tug-seg-p1" class="tug-seg tug-seg-p1"></div>
@@ -393,11 +422,18 @@
         <div id="rail-verdict" class="banner-card banner-verdict" hidden>
           <span class="panel-rivet rv-tl" aria-hidden="true"></span>
           <span class="panel-rivet rv-tr" aria-hidden="true"></span>
+          <div id="verdict-stars" class="verdict-stars" aria-label="Match star rating">
+            <span class="v-star" data-star="1" aria-hidden="true">★</span>
+            <span class="v-star v-star-mid" data-star="2" aria-hidden="true">★</span>
+            <span class="v-star" data-star="3" aria-hidden="true">★</span>
+          </div>
           <div class="verdict-top-row">
             <span id="verdict-swatch" class="verdict-swatch" aria-hidden="true"></span>
             <span id="verdict-title" class="verdict-title">YOU WIN!</span>
+            <span id="verdict-new-best" class="verdict-new-best" hidden>NEW BEST!</span>
             <span id="verdict-elo-sep" class="sr-only" hidden>|</span>
             <span id="verdict-elo" class="verdict-elo" hidden></span>
+            <span id="verdict-stars-earned" class="verdict-stars-earned" hidden>+0⭐</span>
           </div>
           <div id="verdict-meta" class="verdict-substrip">0 Clashes • 0 Rounds • 0/0 Ties</div>
         </div>
@@ -439,6 +475,18 @@
               <polygon points="10.2,8.5 15.8,12 10.2,15.5" fill="#FFF066" stroke="#14161F" stroke-width="1.4" stroke-linejoin="round"/>
             </svg>
             <span class="btn-label text-stroke">Replay</span>
+          </button>
+
+          <button id="btn-share" class="btn-juicy btn-amber btn-share" type="button" hidden aria-label="Share match screenshot">
+            <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
+            <svg class="dock-btn-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="18" cy="5" r="3" fill="#FFF066" stroke="#14161F"/>
+              <circle cx="6" cy="12" r="3" fill="#FFF066" stroke="#14161F"/>
+              <circle cx="18" cy="19" r="3" fill="#FFF066" stroke="#14161F"/>
+              <line x1="8.6" y1="13.5" x2="15.4" y2="17.5" stroke="#14161F"/>
+              <line x1="15.4" y1="6.5" x2="8.6" y2="10.5" stroke="#14161F"/>
+            </svg>
+            <span class="btn-label text-stroke">Share</span>
           </button>
 
           <button id="btn-play-again" class="btn-juicy btn-emerald btn-cta-idle btn-play-again" type="button" hidden>
@@ -663,9 +711,125 @@
     </span>
   </div>
 
-  <!-- Dedicated Particle & Flying Star Overlay -->
+  <!-- Joyful 3-Second-Rule Title Overlay (Zero Wall of Text) -->
+  <div id="title-overlay" class="title-overlay" role="dialog" aria-modal="true" aria-label="Welcome to HexClash">
+    <div class="title-card">
+      <div class="title-mascots" aria-hidden="true">
+        <div id="title-mascot-p1" class="title-mascot-slot"></div>
+        <div class="title-vs text-stroke-lg">VS</div>
+        <div id="title-mascot-p2" class="title-mascot-slot"></div>
+      </div>
+      <h2 class="title-wordmark text-stroke-lg">HexClash</h2>
+      <button id="btn-title-play" class="btn-juicy btn-emerald btn-title-play" type="button">
+        <span class="btn-face" aria-hidden="true">
+          <span class="btn-gloss"></span>
+          <span class="btn-shine"></span>
+        </span>
+        <span class="btn-label text-stroke-lg">PLAY!</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Toybox Wardrobe & Unlockable Themes Modal -->
+  <div id="wardrobe-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="wardrobe-title" hidden>
+    <div class="modal-slate-frame modal-wardrobe-frame">
+      <span class="modal-rivet mr-tl" aria-hidden="true"></span>
+      <span class="modal-rivet mr-tr" aria-hidden="true"></span>
+      <span class="modal-rivet mr-bl" aria-hidden="true"></span>
+      <span class="modal-rivet mr-br" aria-hidden="true"></span>
+
+      <div class="modal-ribbon-gold">
+        <span class="btn-face" aria-hidden="true">
+          <span class="btn-gloss"></span>
+          <span class="btn-shine"></span>
+        </span>
+        <h2 id="wardrobe-title" class="text-stroke-lg">Toybox</h2>
+      </div>
+
+      <button id="btn-close-wardrobe" class="btn-juicy btn-red btn-modal-close" type="button" aria-label="Close Toybox wardrobe">
+        <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
+        <svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" aria-hidden="true">
+          <line x1="4" y1="4" x2="14" y2="14" />
+          <line x1="14" y1="4" x2="4" y2="14" />
+        </svg>
+      </button>
+
+      <div class="modal-slate-body modal-wardrobe-body">
+        <div class="wardrobe-top-bar">
+          <div class="wardrobe-stars-badge">
+            <span aria-hidden="true">⭐</span>
+            <strong id="wardrobe-stars-value" class="text-stroke">0</strong>
+            <span class="wardrobe-best-label">BEST <strong id="wardrobe-best-value">0</strong></span>
+          </div>
+          <div class="wardrobe-toggles">
+            <button id="btn-wardrobe-sound" class="btn-juicy btn-royal btn-mini-toggle" type="button" aria-pressed="true">🔊 SFX</button>
+            <button id="btn-wardrobe-haptics" class="btn-juicy btn-royal btn-mini-toggle" type="button" aria-pressed="true">📳 Buzz</button>
+          </div>
+        </div>
+
+        <div class="ach-filter-bar wardrobe-tabs" role="tablist" aria-label="Wardrobe categories">
+          <button class="ach-tab wardrobe-tab is-active" type="button" role="tab" data-wtab="themes">Themes</button>
+          <button class="ach-tab wardrobe-tab" type="button" role="tab" data-wtab="cosmetics">Accessories</button>
+        </div>
+
+        <div id="wardrobe-grid" class="wardrobe-grid" role="list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- End-Game Procedural Screenshot Share Modal -->
+  <div id="share-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="share-title" hidden>
+    <div class="modal-slate-frame modal-share-frame">
+      <span class="modal-rivet mr-tl" aria-hidden="true"></span>
+      <span class="modal-rivet mr-tr" aria-hidden="true"></span>
+      <span class="modal-rivet mr-bl" aria-hidden="true"></span>
+      <span class="modal-rivet mr-br" aria-hidden="true"></span>
+
+      <div class="modal-ribbon-royal">
+        <span class="btn-face" aria-hidden="true">
+          <span class="btn-gloss"></span>
+          <span class="btn-shine"></span>
+        </span>
+        <h2 id="share-title" class="text-stroke-lg">Share Match</h2>
+      </div>
+
+      <button id="btn-close-share" class="btn-juicy btn-red btn-modal-close" type="button" aria-label="Close share preview">
+        <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
+        <svg viewBox="0 0 18 18" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3.6" stroke-linecap="round" aria-hidden="true">
+          <line x1="4" y1="4" x2="14" y2="14" />
+          <line x1="14" y1="4" x2="4" y2="14" />
+        </svg>
+      </button>
+
+      <div class="modal-slate-body modal-share-body">
+        <div class="share-canvas-wrap">
+          <canvas id="share-preview-canvas" class="share-preview-canvas" width="1080" height="1350"></canvas>
+        </div>
+        <div id="share-feedback" class="share-feedback" role="status" aria-live="polite" hidden></div>
+        <div class="share-actions">
+          <button id="btn-share-native" class="btn-juicy btn-emerald" type="button">
+            <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
+            <span class="btn-label text-stroke">Share</span>
+          </button>
+          <button id="btn-share-download" class="btn-juicy btn-amber" type="button">
+            <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
+            <span class="btn-label text-stroke">Save PNG</span>
+          </button>
+          <button id="btn-share-copy" class="btn-juicy btn-royal" type="button">
+            <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
+            <span class="btn-label text-stroke">Copy</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Dedicated Zero-GC Particle / Shockwave / Fever Canvas Overlay -->
+  <canvas id="vfx-canvas" class="vfx-canvas" aria-hidden="true"></canvas>
+
+  <!-- Dedicated Particle & Flying Star Overlay (DOM fallback) -->
   <div id="fx-overlay" class="fx-overlay" aria-hidden="true"></div>
 
-  <script type="module" src="./js/main.js?v=20261228-2"></script>
+  <script type="module" src="./js/main.js?v=20261229-1"></script>
 </body>
 </html>

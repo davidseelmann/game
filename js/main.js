@@ -41,12 +41,47 @@ import {
   bindJuicyButtons,
   bounceElement,
   popCounter,
+  setAudioEngine,
+  setVfxEngine,
   spawnFlyingStar,
   spawnScoreDeltaFloater,
   spawnScoreOrb,
   spawnSparkleBurst,
   spawnVictoryConfetti,
 } from './juice.js';
+import {
+  COSMETICS_CONFIG,
+  COSMETIC_ORDER,
+  JUICE_CONFIG,
+  THEME_CONFIG,
+  THEME_ORDER,
+  getCosmetic,
+  getTheme,
+} from './config.js';
+import {
+  addStars,
+  buildMascotSVG,
+  computeMatchStars,
+  createMascotAnimator,
+  hasAffordableUnlock,
+  loadToyboxStore,
+  recordBestScore,
+  saveToyboxStore,
+  selectCosmetic,
+  selectTheme,
+  unlockCosmetic,
+  unlockTheme,
+} from './wardrobe.js';
+import { ToyboxAudio } from './audio.js';
+import { ToyboxVFX } from './vfx-engine.js';
+import {
+  DEFAULT_SHARE_URL,
+  buildShareSummary,
+  copyMatchCard,
+  downloadMatchCard,
+  renderMatchShareCanvas,
+  shareMatchCard,
+} from './share.js';
 
 const AI_DELAY_MS = 260;
 const AI_FIRST_MOVE_DELAY_MS = 460;
@@ -71,20 +106,37 @@ function mulberry32(seed) {
 
 const dom = {
   appShell: document.querySelector('.app-shell'),
+  boardHero: document.querySelector('.board-hero'),
+  bgCanvas: document.getElementById('bg-canvas'),
+  vfxCanvas: document.getElementById('vfx-canvas'),
   selectMode: document.getElementById('select-mode'),
   selectSize: document.getElementById('select-size'),
   btnRules: document.getElementById('btn-rules'),
   rulesBadge: document.getElementById('rules-badge'),
   btnNewGame: document.getElementById('btn-new-game'),
 
+  btnWardrobe: document.getElementById('btn-wardrobe'),
+  toyboxStarsCount: document.getElementById('toybox-stars-count'),
+  wardrobeBadge: document.getElementById('wardrobe-badge'),
+  btnSoundToggle: document.getElementById('btn-sound-toggle'),
+  soundIconOn: document.getElementById('sound-icon-on'),
+  soundIconOff: document.getElementById('sound-icon-off'),
+
   btnAchievements: document.getElementById('btn-achievements'),
   achCount: document.getElementById('ach-count'),
   achBadge: document.getElementById('ach-badge'),
+
+  feverBar: document.getElementById('fever-bar'),
+  feverFill: document.getElementById('fever-fill'),
+  feverLabel: document.getElementById('fever-label'),
 
   vsBadge: document.getElementById('vs-badge'),
   flankP1: document.getElementById('flank-p1'),
   flankP2: document.getElementById('flank-p2'),
   flankP3: document.getElementById('flank-p3'),
+  emblemP1: document.querySelector('.emblem-p1'),
+  emblemP2: document.querySelector('.emblem-p2'),
+  emblemP3: document.querySelector('.emblem-p3'),
   labelP1: document.getElementById('label-p1'),
   labelP2: document.getElementById('label-p2'),
   labelP3: document.getElementById('label-p3'),
@@ -161,13 +213,39 @@ const dom = {
   fightCounter: document.getElementById('fight-counter'),
 
   railVerdict: document.getElementById('rail-verdict'),
+  verdictStars: document.getElementById('verdict-stars'),
   verdictSwatch: document.getElementById('verdict-swatch'),
   verdictTitle: document.getElementById('verdict-title'),
+  verdictNewBest: document.getElementById('verdict-new-best'),
   verdictEloSep: document.getElementById('verdict-elo-sep'),
   verdictElo: document.getElementById('verdict-elo'),
+  verdictStarsEarned: document.getElementById('verdict-stars-earned'),
   verdictMeta: document.getElementById('verdict-meta'),
   btnReplay: document.getElementById('btn-replay'),
+  btnShare: document.getElementById('btn-share'),
   btnPlayAgain: document.getElementById('btn-play-again'),
+
+  titleOverlay: document.getElementById('title-overlay'),
+  titleMascotP1: document.getElementById('title-mascot-p1'),
+  titleMascotP2: document.getElementById('title-mascot-p2'),
+  btnTitlePlay: document.getElementById('btn-title-play'),
+
+  wardrobeModal: document.getElementById('wardrobe-modal'),
+  btnCloseWardrobe: document.getElementById('btn-close-wardrobe'),
+  wardrobeStarsValue: document.getElementById('wardrobe-stars-value'),
+  wardrobeBestValue: document.getElementById('wardrobe-best-value'),
+  btnWardrobeSound: document.getElementById('btn-wardrobe-sound'),
+  btnWardrobeHaptics: document.getElementById('btn-wardrobe-haptics'),
+  wardrobeTabs: Array.from(document.querySelectorAll('.wardrobe-tab')),
+  wardrobeGrid: document.getElementById('wardrobe-grid'),
+
+  shareModal: document.getElementById('share-modal'),
+  btnCloseShare: document.getElementById('btn-close-share'),
+  shareCanvas: document.getElementById('share-preview-canvas'),
+  shareFeedback: document.getElementById('share-feedback'),
+  btnShareNative: document.getElementById('btn-share-native'),
+  btnShareDownload: document.getElementById('btn-share-download'),
+  btnShareCopy: document.getElementById('btn-share-copy'),
 
   rulesModal: document.getElementById('rules-modal'),
   btnCloseRules: document.getElementById('btn-close-rules'),
@@ -180,7 +258,7 @@ const dom = {
   achStatCommon: document.getElementById('ach-stat-common'),
   achStatRare: document.getElementById('ach-stat-rare'),
   achStatEpic: document.getElementById('ach-stat-epic'),
-  achFilterTabs: Array.from(document.querySelectorAll('.ach-tab')),
+  achFilterTabs: Array.from(document.querySelectorAll('.ach-tab:not(.wardrobe-tab)')),
   achList: document.getElementById('ach-list'),
 
   achToast: document.getElementById('ach-toast'),
@@ -194,6 +272,21 @@ const ICON_PLAY = '<polygon points="3,1.8 12,7 3,12.2" />';
 
 const initialPrefs = loadPrefs();
 const speedController = createSpeedController(initialPrefs.speed);
+const toyboxStore = loadToyboxStore();
+const audio = new ToyboxAudio({
+  muted: toyboxStore.soundMuted,
+  hapticsEnabled: toyboxStore.hapticsEnabled,
+});
+const vfx = new ToyboxVFX({
+  bgCanvas: dom.bgCanvas,
+  vfxCanvas: dom.vfxCanvas,
+  shakeTarget: dom.boardHero,
+  theme: getTheme(toyboxStore.activeTheme),
+});
+setVfxEngine(vfx);
+setAudioEngine(audio);
+const mascotAnimator = createMascotAnimator(document);
+
 let state = null;
 let speed = speedController.getMode();
 let animationsEnabled = initialPrefs.animations;
@@ -211,11 +304,15 @@ let toastTimer = null;
 let toastHideTimer = null;
 let modalCloseTimer = null;
 let achModalCloseTimer = null;
+let wardrobeCloseTimer = null;
+let shareCloseTimer = null;
+let shareFeedbackTimer = null;
 let achToastTimer = null;
 let achToastHideTimer = null;
 const achToastQueue = [];
 let achToastShowing = false;
 let activeAchFilter = 'all';
+let activeWardrobeTab = 'themes';
 let bucketElos = loadAllBucketElos();
 let lastDisplayedEloBucketKey = null;
 let achStore = loadAchievementStore();
@@ -229,6 +326,21 @@ let currentLeader = null;
 let scoringStreak = { 1: 0, 2: 0, 3: 0 };
 let lastOrbTimeByPlayer = { 1: 0, 2: 0, 3: 0 };
 let lastFloaterTimeByPlayer = { 1: 0, 2: 0, 3: 0 };
+let goldenHexKeys = new Set();
+let goldenClaimedCount = 0;
+let feverValue = 0;
+let feverActive = false;
+let feverCount = 0;
+let feverRemainingSec = 0;
+let feverInterval = null;
+let lastMatchReward = null;
+let lastIsNewBest = false;
+let comboAudioStep = 0;
+let bufferedHexKey = null;
+let bufferedHexTime = 0;
+let starRevealTimers = [];
+let titleDismissed = false;
+let lastShareSummaryText = '';
 
 const renderer = new BoardRenderer(dom.hexBoard, {
   onHexClick: handleHexClick,
@@ -569,34 +681,279 @@ function animateScoreTo(el, player, targetVal, { big = false } = {}) {
   scoreRafIds[player] = requestAnimationFrame(step);
 }
 
+function applyActiveThemeAndCosmetic() {
+  const theme = getTheme(toyboxStore.activeTheme);
+  const cosmetic = getCosmetic(toyboxStore.activeCosmetic);
+  const root = document.documentElement;
+  if (root && root.style) {
+    root.style.setProperty('--bg-top', theme.bgTop);
+    root.style.setProperty('--bg-mid', theme.bgMid);
+    root.style.setProperty('--bg-deep', theme.bgDeep);
+    root.style.setProperty('--arena-glow', theme.ambientGlow);
+    root.style.setProperty('--p1-hi', theme.p1.grad[0]);
+    root.style.setProperty('--p1-mid', theme.p1.grad[1]);
+    root.style.setProperty('--p1-lo', theme.p1.grad[2]);
+    root.style.setProperty('--p1-lip', theme.p1.depth);
+    root.style.setProperty('--p2-hi', theme.p2.grad[0]);
+    root.style.setProperty('--p2-mid', theme.p2.grad[1]);
+    root.style.setProperty('--p2-lo', theme.p2.grad[2]);
+    root.style.setProperty('--p2-lip', theme.p2.depth);
+    root.style.setProperty('--p3-hi', theme.p3.grad[0]);
+    root.style.setProperty('--p3-mid', theme.p3.grad[1]);
+    root.style.setProperty('--p3-lo', theme.p3.grad[2]);
+    root.style.setProperty('--p3-lip', theme.p3.depth);
+  }
+  PLAYER_COLORS[1] = { spark: theme.p1.spark, clash: theme.p1.clash, confetti: theme.p1.confetti };
+  PLAYER_COLORS[2] = { spark: theme.p2.spark, clash: theme.p2.clash, confetti: theme.p2.confetti };
+  PLAYER_COLORS[3] = { spark: theme.p3.spark, clash: theme.p3.clash, confetti: theme.p3.confetti };
+  renderer.applyTheme(theme);
+  vfx.setTheme(theme);
+  vfx.setRainbowTrail(cosmetic.rainbowTrail);
+
+  if (dom.emblemP1) dom.emblemP1.innerHTML = buildMascotSVG(1, { cosmeticId: cosmetic.id, theme, size: 54 });
+  if (dom.emblemP2) dom.emblemP2.innerHTML = buildMascotSVG(2, { theme, size: 54 });
+  if (dom.emblemP3) dom.emblemP3.innerHTML = buildMascotSVG(3, { theme, size: 54 });
+  if (dom.titleMascotP1) dom.titleMascotP1.innerHTML = buildMascotSVG(1, { cosmeticId: cosmetic.id, theme, size: 78 });
+  if (dom.titleMascotP2) dom.titleMascotP2.innerHTML = buildMascotSVG(2, { theme, size: 78 });
+}
+
+function syncSoundAndHapticsUI() {
+  const unmuted = !toyboxStore.soundMuted;
+  if (dom.soundIconOn) dom.soundIconOn.hidden = !unmuted;
+  if (dom.soundIconOff) dom.soundIconOff.hidden = unmuted;
+  if (dom.btnSoundToggle) {
+    dom.btnSoundToggle.setAttribute('aria-pressed', String(unmuted));
+    dom.btnSoundToggle.classList.toggle('is-muted', !unmuted);
+  }
+  if (dom.btnWardrobeSound) {
+    dom.btnWardrobeSound.textContent = unmuted ? '🔊 SFX ON' : '🔇 SFX OFF';
+    dom.btnWardrobeSound.setAttribute('aria-pressed', String(unmuted));
+  }
+  if (dom.btnWardrobeHaptics) {
+    dom.btnWardrobeHaptics.textContent = toyboxStore.hapticsEnabled ? '📳 Buzz ON' : '📳 Buzz OFF';
+    dom.btnWardrobeHaptics.setAttribute('aria-pressed', String(toyboxStore.hapticsEnabled));
+  }
+}
+
+function syncToyboxStarsUI() {
+  if (dom.toyboxStarsCount) dom.toyboxStarsCount.textContent = String(toyboxStore.stars || 0);
+  if (dom.wardrobeBadge) dom.wardrobeBadge.hidden = !hasAffordableUnlock(toyboxStore);
+  if (dom.wardrobeStarsValue) dom.wardrobeStarsValue.textContent = String(toyboxStore.stars || 0);
+  if (dom.wardrobeBestValue) dom.wardrobeBestValue.textContent = String(toyboxStore.bestScore || 0);
+}
+
+function pickGoldenHexKeys(gameState) {
+  const target = JUICE_CONFIG.goldenHex.countByPreset[gameState.preset] || 3;
+  const chosen = new Set();
+  const candidates = gameState.coords.filter((c) => !(c.q === 0 && c.r === 0));
+  const pool = candidates.slice();
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  for (const c of pool) {
+    if (chosen.size >= target) break;
+    const tooClose = Array.from(chosen).some((k) => hexDistance(c, parseKey(k)) < 2);
+    if (!tooClose) chosen.add(c.key);
+  }
+  return chosen;
+}
+
+function checkGoldenClaim(key, player) {
+  if (!goldenHexKeys.has(key)) return false;
+  goldenHexKeys.delete(key);
+  renderer.renderGoldenHexes(goldenHexKeys);
+  const pt = renderer.getHexClientPoint(key);
+  if (player === 1 && !isReplayMode) {
+    goldenClaimedCount += 1;
+    addStars(toyboxStore, JUICE_CONFIG.goldenHex.bonusStars);
+    saveToyboxStore(toyboxStore);
+    syncToyboxStarsUI();
+    popCounter(dom.toyboxStarsCount, { big: true });
+    audio.playGoldenCollect();
+    vfx.triggerHitstop(JUICE_CONFIG.hitstop.goldenMs);
+    vfx.addTrauma(JUICE_CONFIG.shake.goldenTrauma);
+    vfx.zoomPunch(0.022);
+    mascotAnimator.setMood('happy', 900, '.mascot-p1');
+    addFever(JUICE_CONFIG.combo.goldenGain);
+    if (pt) {
+      vfx.spawnRing(pt.x, pt.y, { color: '#FFF066', maxR: 72, lineWidth: 7, duration: 0.44 });
+      vfx.spawnBurst(pt.x, pt.y, { color: '#FFE04A', count: JUICE_CONFIG.particles.goldenCount, spread: 210, rainbow: true });
+      vfx.spawnPopup(pt.x, pt.y - 16, `MYSTERY +${JUICE_CONFIG.goldenHex.bonusStars}⭐!`, { color: '#FFF275', size: 22 });
+      if (dom.toyboxStarsCount) {
+        spawnFlyingStar(pt.x, pt.y, dom.toyboxStarsCount, { color: '#FFE04A', icon: 'star', duration: 480 });
+      }
+    }
+  } else if (pt) {
+    vfx.spawnBurst(pt.x, pt.y, { color: '#FFE04A', count: 10, spread: 110 });
+  }
+  return true;
+}
+
+function syncFeverUI() {
+  if (dom.feverFill) {
+    const pct = feverActive
+      ? Math.max(0, (feverRemainingSec / JUICE_CONFIG.combo.feverDurationSec) * 100)
+      : Math.max(0, Math.min(100, (feverValue / JUICE_CONFIG.combo.feverThreshold) * 100));
+    dom.feverFill.style.width = `${pct.toFixed(1)}%`;
+  }
+  if (dom.feverBar) {
+    dom.feverBar.classList.toggle('is-fever', feverActive);
+  }
+  if (dom.feverLabel) {
+    dom.feverLabel.textContent = feverActive ? 'RAINBOW x2!' : 'FEVER';
+  }
+}
+
+function stopFever() {
+  feverActive = false;
+  feverRemainingSec = 0;
+  feverValue = 0;
+  if (feverInterval !== null) {
+    clearInterval(feverInterval);
+    feverInterval = null;
+  }
+  vfx.setFever(false);
+  audio.stopFeverLoop();
+  syncFeverUI();
+}
+
+function triggerFeverMode() {
+  if (feverActive) {
+    feverRemainingSec = JUICE_CONFIG.combo.feverDurationSec;
+    return;
+  }
+  feverActive = true;
+  feverCount += 1;
+  feverValue = JUICE_CONFIG.combo.feverThreshold;
+  feverRemainingSec = JUICE_CONFIG.combo.feverDurationSec;
+  vfx.setFever(true);
+  vfx.triggerHitstop(JUICE_CONFIG.hitstop.feverTriggerMs);
+  vfx.addTrauma(JUICE_CONFIG.shake.feverTrauma);
+  vfx.zoomPunch(0.036);
+  audio.playFeverStart();
+  if (!isPaused) audio.startFeverLoop();
+  mascotAnimator.setMood('happy', 1500, '.mascot-p1');
+
+  if (dom.hexBoard) {
+    const r = dom.hexBoard.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height * 0.44;
+    vfx.spawnConfetti(cx, cy, { count: JUICE_CONFIG.particles.feverCount, rainbow: true });
+    vfx.spawnPopup(cx, cy, 'RAINBOW FEVER!', { color: '#FFF066', size: 28, duration: 1.05, vy: -52 });
+  }
+
+  if (feverInterval !== null) clearInterval(feverInterval);
+  feverInterval = setInterval(() => {
+    if (isPaused || (typeof document !== 'undefined' && document.hidden)) return;
+    if (feverActive) {
+      feverRemainingSec = Math.max(0, feverRemainingSec - 0.1);
+      if (feverRemainingSec <= 0) stopFever();
+    } else if (feverValue > 0 && state && state.phase === 'fighting') {
+      feverValue = Math.max(0, feverValue - JUICE_CONFIG.combo.decayPerSec * 0.1);
+    }
+    syncFeverUI();
+  }, 100);
+  syncFeverUI();
+}
+
+function addFever(amount) {
+  if (!Number.isFinite(amount) || amount <= 0) return;
+  if (feverActive) {
+    feverRemainingSec = Math.min(JUICE_CONFIG.combo.feverDurationSec, feverRemainingSec + 0.35);
+    syncFeverUI();
+    return;
+  }
+  feverValue = Math.min(JUICE_CONFIG.combo.feverThreshold, feverValue + amount);
+  syncFeverUI();
+  if (feverValue >= JUICE_CONFIG.combo.feverThreshold) {
+    triggerFeverMode();
+  }
+}
+
+function clearStarRevealTimers() {
+  for (const id of starRevealTimers) clearTimeout(id);
+  starRevealTimers = [];
+}
+
 function triggerPlacementJuice(key, player) {
   renderer.playPlaceFX(key, player);
+  if (animationsEnabled) renderer.flashTile(key);
   const pt = renderer.getHexClientPoint(key);
+  const color = (PLAYER_COLORS[player] || PLAYER_COLORS[1]).spark;
+  audio.playPlace(comboAudioStep++);
+  vfx.addTrauma(JUICE_CONFIG.shake.placeTrauma);
+  if (player === 1) addFever(JUICE_CONFIG.combo.placeGain);
   if (pt) {
+    mascotAnimator.lookAt(pt.x, pt.y);
+    mascotAnimator.setMood('surprised', 260, `.mascot-p${player}`);
+    vfx.spawnDustPuff(pt.x, pt.y);
+    vfx.spawnRing(pt.x, pt.y, { color, maxR: 48, lineWidth: 5, duration: 0.3 });
     spawnSparkleBurst(pt.x, pt.y, {
-      color: (PLAYER_COLORS[player] || PLAYER_COLORS[1]).spark,
-      count: 6,
-      spread: 36,
+      color,
+      count: JUICE_CONFIG.particles.placeCount,
+      spread: 38,
     });
   }
+  checkGoldenClaim(key, player);
 }
 
 function triggerVictoryCelebration() {
   if (celebratedFinish || !state || state.phase !== 'finished') return;
   celebratedFinish = true;
+  stopFever();
 
   const isLocal2P = state.mode === 'local-2p';
   const isPlayerVictory =
     (!isLocal2P && state.winner === 1) ||
     (isLocal2P && (state.winner === 1 || state.winner === 2));
-  if (!isPlayerVictory) return;
+
+  audio.playRoundEnd(isPlayerVictory);
 
   const boardRect = dom.hexBoard.getBoundingClientRect();
   const originX = boardRect.left + boardRect.width / 2;
   const originY = boardRect.top + boardRect.height * 0.44;
   const teamColor = (PLAYER_COLORS[state.winner] || PLAYER_COLORS[1]).confetti;
 
-  spawnVictoryConfetti(originX, originY, teamColor);
+  // Sequential 1-2-3 bouncing star reveal
+  clearStarRevealTimers();
+  const starCount = lastMatchReward ? lastMatchReward.ratingStars : 1;
+  const starEls = dom.verdictStars ? Array.from(dom.verdictStars.querySelectorAll('.v-star')) : [];
+  for (const sEl of starEls) sEl.classList.remove('is-earned', 'is-pop');
+  for (let i = 0; i < starCount; i++) {
+    const tId = setTimeout(() => {
+      const sEl = starEls[i];
+      if (sEl) {
+        sEl.classList.add('is-earned', 'is-pop');
+        const sr = sEl.getBoundingClientRect();
+        if (sr.width > 0) {
+          vfx.spawnBurst(sr.left + sr.width / 2, sr.top + sr.height / 2, {
+            color: '#FFE04A',
+            count: 9,
+            spread: 110,
+          });
+        }
+      }
+      audio.playStarReveal(i);
+    }, 180 + i * 210);
+    starRevealTimers.push(tId);
+  }
+
+  if (isPlayerVictory) {
+    vfx.addTrauma(JUICE_CONFIG.shake.victoryTrauma);
+    mascotAnimator.setMood('happy', 3500, '.mascot-p1');
+    spawnVictoryConfetti(originX, originY, teamColor);
+    if (lastIsNewBest) {
+      setTimeout(() => {
+        vfx.spawnConfetti(originX, originY - 30, { count: JUICE_CONFIG.particles.newBestCount, rainbow: true });
+        vfx.spawnPopup(originX, originY - 24, 'NEW BEST!', { color: '#FFF066', size: 30, duration: 1.1 });
+      }, 280);
+    }
+  } else {
+    mascotAnimator.setMood('happy', 2200, `.mascot-p${state.winner || 2}`);
+  }
 
   if (!isReplayMode && isRankedMode() && lastEloChange && lastEloChange.delta > 0 && dom.eloP1) {
     for (let i = 0; i < 3; i++) {
@@ -609,6 +966,16 @@ function triggerVictoryCelebration() {
         );
       }, i * 115);
     }
+  }
+
+  if (!isReplayMode && lastMatchReward && lastMatchReward.totalEarned > 0 && dom.toyboxStarsCount) {
+    setTimeout(() => {
+      spawnFlyingStar(originX, originY, dom.toyboxStarsCount, {
+        color: '#FFE04A',
+        icon: 'star',
+        duration: 520,
+      });
+    }, 340);
   }
 }
 
@@ -777,12 +1144,19 @@ function resetLiveScoreJuice() {
 
 function startNewGame() {
   clearTimers();
+  clearStarRevealTimers();
+  stopFever();
   speedController.reset();
   isPaused = false;
   isAIThinking = false;
   isReplayMode = false;
   matchRecorded = false;
   lastMatchRecording = null;
+  lastMatchReward = null;
+  lastIsNewBest = false;
+  goldenClaimedCount = 0;
+  comboAudioStep = 0;
+  bufferedHexKey = null;
   currentFightSeed = ((Math.random() * 0x7fffffff) | 0) || 1;
   currentSeedPlacements = [];
   fightRng = mulberry32(currentFightSeed);
@@ -804,7 +1178,9 @@ function startNewGame() {
     randomizeOrder: true,
   });
 
+  goldenHexKeys = pickGoldenHexKeys(state);
   renderer.initBoard(state);
+  renderer.renderGoldenHexes(goldenHexKeys);
   syncUI();
   prevTurnPlayer = state.currentPlayer;
   if (isComputerPlayer(state.currentPlayer)) {
@@ -820,6 +1196,8 @@ function startReplay() {
   handleAchievementEvent('watch_replay');
 
   clearTimers();
+  clearStarRevealTimers();
+  stopFever();
   speedController.reset();
   isReplayMode = true;
   isPaused = false;
@@ -827,6 +1205,7 @@ function startReplay() {
   celebratedFinish = false;
   clashFxCounter = 0;
   prevTurnPlayer = null;
+  goldenHexKeys = new Set();
   displayedScores = { 1: 0, 2: 0, 3: 0 };
   dom.scoreP1.textContent = '0';
   dom.scoreP2.textContent = '0';
@@ -906,6 +1285,20 @@ function recordMatchCompletionIfNeeded() {
     if (tc > maxOppTiles) maxOppTiles = tc;
   }
 
+  // Toybox Star progression + New Best tracking
+  lastMatchReward = computeMatchStars({
+    winner: state.winner,
+    mode: state.mode,
+    myScore,
+    maxOppScore,
+    goldenClaimed: goldenClaimedCount,
+    feverCount,
+  });
+  addStars(toyboxStore, lastMatchReward.totalEarned);
+  lastIsNewBest = recordBestScore(toyboxStore, myScore);
+  saveToyboxStore(toyboxStore);
+  syncToyboxStarsUI();
+
   handleAchievementEvent('match_complete', {
     mode: state.mode,
     preset: state.preset,
@@ -946,11 +1339,22 @@ function recordPlacementAchievement(key, player) {
 }
 
 function handleHexClick(key) {
-  if (!state || state.phase !== 'prep' || isAIThinking) return;
-  if (isComputerPlayer(state.currentPlayer)) return;
+  if (!state || state.phase !== 'prep') return;
+  if (isAIThinking || isComputerPlayer(state.currentPlayer)) {
+    // 110ms kid-forgiving input buffer during Computer turn finish
+    bufferedHexKey = key;
+    bufferedHexTime = performance.now();
+    return;
+  }
 
   const result = placeMarker(state, key);
   if (!result.ok) return;
+
+  if (!toyboxStore.onboardingDone && result.player === 1) {
+    toyboxStore.onboardingDone = true;
+    saveToyboxStore(toyboxStore);
+    renderer.renderHintHex(null);
+  }
 
   currentSeedPlacements.push({ key, player: result.player });
   recordPlacementAchievement(key, result.player);
@@ -1017,6 +1421,18 @@ function queueAIMove(delayMs = AI_DELAY_MS, { opening = false } = {}) {
       queueAIMove();
     } else if (state.phase === 'prep') {
       showTurnToast(state.currentPlayer, { autoHideMs: 800 });
+      // Consume buffered tap if player tapped just before AI finished
+      if (
+        bufferedHexKey &&
+        performance.now() - bufferedHexTime <= JUICE_CONFIG.controls.tapBufferMs &&
+        state.cells.get(bufferedHexKey) === null
+      ) {
+        const keyToPlay = bufferedHexKey;
+        bufferedHexKey = null;
+        setTimeout(() => handleHexClick(keyToPlay), 40);
+      } else {
+        bufferedHexKey = null;
+      }
     }
   }, delayMs);
 }
@@ -1064,7 +1480,23 @@ function runTickStep() {
   const numPlayers = state.numPlayers || 2;
 
   for (const ev of events) {
-    if (ev.type === 'clash' && ev.pointWinner >= 1 && ev.pointWinner <= numPlayers) {
+    if (ev.type === 'expand') {
+      if (ev.player === 1) {
+        addFever(ev.merged ? JUICE_CONFIG.combo.mergeGain : JUICE_CONFIG.combo.expandGain);
+        audio.playExpand(comboAudioStep++);
+      }
+      if (ev.merged) {
+        audio.playMerge();
+        vfx.triggerHitstop(JUICE_CONFIG.hitstop.mergeMs);
+        vfx.addTrauma(JUICE_CONFIG.shake.mergeTrauma);
+        const mergePt = renderer.getHexClientPoint(ev.toKey);
+        if (mergePt) {
+          vfx.spawnRing(mergePt.x, mergePt.y, { color: '#FFF066', maxR: 62, lineWidth: 6, duration: 0.36 });
+          vfx.spawnPopup(mergePt.x, mergePt.y - 10, 'MERGE!', { color: '#FFF275', size: 22 });
+        }
+      }
+      checkGoldenClaim(ev.toKey, ev.player);
+    } else if (ev.type === 'clash' && ev.pointWinner >= 1 && ev.pointWinner <= numPlayers) {
       const w = ev.pointWinner;
       gainedByPlayer[w] = (gainedByPlayer[w] || 0) + 1;
       lastClashByWinner[w] = ev;
@@ -1072,6 +1504,11 @@ function runTickStep() {
       for (let p = 1; p <= numPlayers; p++) {
         if (p !== w) scoringStreak[p] = 0;
       }
+      if (w === 1) {
+        addFever(JUICE_CONFIG.combo.clashWinGain);
+      }
+    } else if (ev.type === 'self' && ev.player === 1 && profile.fxPace === 'slow') {
+      audio.playGentleBonk();
     }
   }
 
@@ -1085,6 +1522,19 @@ function runTickStep() {
     if (gain <= 0) continue;
     const isBig = gain >= 3 || (scoringStreak[p] || 0) >= 3;
     if (isBig) bigScorePlayers.add(p);
+
+    if (p === 1 || isBig) {
+      audio.playClashWin(comboAudioStep++, feverActive);
+      if (isBig) {
+        vfx.triggerHitstop(JUICE_CONFIG.hitstop.bigClashMs);
+        vfx.addTrauma(JUICE_CONFIG.shake.bigClashTrauma);
+        vfx.zoomPunch(JUICE_CONFIG.shake.zoomPunchScale);
+        if (p === 1) mascotAnimator.setMood('happy', 650, '.mascot-p1');
+      } else {
+        vfx.triggerHitstop(JUICE_CONFIG.hitstop.clashMs);
+        vfx.addTrauma(JUICE_CONFIG.shake.clashTrauma);
+      }
+    }
 
     const wrap = getScoreWrapEl(p);
     if (wrap) bounceElement(wrap, 'is-scoring', 300);
@@ -1101,9 +1551,11 @@ function runTickStep() {
       const targetEl = getScoreEl(p);
       if (pA && pB && targetEl) {
         lastOrbTimeByPlayer[p] = now;
+        const midX = (pA.x + pB.x) / 2;
+        const midY = (pA.y + pB.y) / 2;
         spawnScoreOrb(
-          (pA.x + pB.x) / 2,
-          (pA.y + pB.y) / 2,
+          midX,
+          midY,
           targetEl,
           {
             color: (PLAYER_COLORS[p] || PLAYER_COLORS[1]).clash,
@@ -1111,6 +1563,13 @@ function runTickStep() {
             duration: orbDuration,
           }
         );
+        if (isBig) {
+          vfx.spawnRing(midX, midY, { color: (PLAYER_COLORS[p] || PLAYER_COLORS[1]).clash, maxR: 58, lineWidth: 5, duration: 0.34 });
+          vfx.spawnBurst(midX, midY, { color: (PLAYER_COLORS[p] || PLAYER_COLORS[1]).spark, count: 10, spread: 165, speedLines: true });
+          const callouts = JUICE_CONFIG.combo.callouts;
+          const callout = callouts[Math.min(callouts.length - 1, Math.floor((scoringStreak[p] || 3) - 3))];
+          vfx.spawnPopup(midX, midY - 12, p === 1 ? callout : `x${gain}!`, { color: '#FFF275', size: 22 });
+        }
       }
     }
   }
@@ -1488,7 +1947,20 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
   }
   dom.railVerdict.hidden = !isFinished;
   if (dom.btnReplay) dom.btnReplay.hidden = !(isFinished && lastMatchRecording);
+  if (dom.btnShare) dom.btnShare.hidden = !isFinished;
   dom.btnPlayAgain.hidden = !isFinished;
+
+  if (isFinished) {
+    if (dom.verdictNewBest) dom.verdictNewBest.hidden = !(lastIsNewBest && !isReplayMode);
+    if (dom.verdictStarsEarned) {
+      const earned = lastMatchReward ? lastMatchReward.totalEarned : 0;
+      dom.verdictStarsEarned.hidden = isReplayMode || earned <= 0;
+      dom.verdictStarsEarned.textContent = `+${earned}⭐`;
+    }
+  } else {
+    if (dom.verdictNewBest) dom.verdictNewBest.hidden = true;
+    if (dom.verdictStarsEarned) dom.verdictStarsEarned.hidden = true;
+  }
 
   if (isPrep) {
     let totalPlaced = 0;
@@ -1526,6 +1998,17 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
 
   const interactive = isPrep && !isAIThinking && !isComputerPlayer(state.currentPlayer);
   renderer.render(state, areasInfo, { interactive, bounceAreaKeys });
+  renderer.renderGoldenHexes(goldenHexKeys);
+
+  // Diegetic first-tap hint on player's very first move
+  if (interactive && !toyboxStore.onboardingDone && state.cells.get('0,0') === null) {
+    renderer.renderHintHex('0,0');
+  } else if (interactive && !toyboxStore.onboardingDone) {
+    const firstEmpty = Array.from(state.cells.entries()).find(([, o]) => o === null);
+    renderer.renderHintHex(firstEmpty ? firstEmpty[0] : null);
+  } else {
+    renderer.renderHintHex(null);
+  }
 }
 
 function togglePause() {
@@ -1533,12 +2016,14 @@ function togglePause() {
   isPaused = !isPaused;
   if (isPaused) {
     handleAchievementEvent('use_pause');
+    audio.stopFeverLoop();
     if (tickTimer !== null) {
       clearTimeout(tickTimer);
       tickTimer = null;
     }
     syncUI();
   } else {
+    if (feverActive) audio.startFeverLoop();
     syncUI();
     scheduleNextTick(50);
   }
@@ -1575,7 +2060,318 @@ function persistCurrentPrefs() {
   });
 }
 
+function renderWardrobeModal() {
+  if (!dom.wardrobeGrid) return;
+  syncToyboxStarsUI();
+  syncSoundAndHapticsUI();
+
+  for (const tab of dom.wardrobeTabs) {
+    tab.classList.toggle('is-active', tab.dataset.wtab === activeWardrobeTab);
+  }
+
+  dom.wardrobeGrid.innerHTML = '';
+  const frag = document.createDocumentFragment();
+  const stars = toyboxStore.stars || 0;
+
+  if (activeWardrobeTab === 'themes') {
+    for (const id of THEME_ORDER) {
+      const theme = THEME_CONFIG[id];
+      const unlocked = toyboxStore.unlockedThemes.includes(id);
+      const equipped = toyboxStore.activeTheme === id;
+      const canAfford = stars >= theme.cost;
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `wardrobe-card${unlocked ? ' is-unlocked' : ''}${equipped ? ' is-equipped' : ''}${!unlocked && canAfford ? ' is-affordable' : ''}`;
+      card.setAttribute('role', 'listitem');
+
+      const swatch = document.createElement('div');
+      swatch.className = 'w-swatch-row';
+      swatch.innerHTML = theme.swatch.map((c) => `<span class="w-dot" style="background:${c}"></span>`).join('');
+
+      const title = document.createElement('strong');
+      title.className = 'w-card-title text-stroke';
+      title.textContent = `${theme.icon} ${theme.name}`;
+
+      const cta = document.createElement('span');
+      cta.className = `w-card-cta${equipped ? ' is-on' : ''}`;
+      cta.textContent = equipped ? 'EQUIPPED' : unlocked ? 'EQUIP' : `⭐ ${theme.cost}`;
+
+      card.append(swatch, title, cta);
+      card.addEventListener('click', () => {
+        if (unlocked) {
+          selectTheme(toyboxStore, id);
+          saveToyboxStore(toyboxStore);
+          applyActiveThemeAndCosmetic();
+          audio.playButtonUp();
+          renderWardrobeModal();
+        } else {
+          const res = unlockTheme(toyboxStore, id);
+          if (res.ok) {
+            saveToyboxStore(toyboxStore);
+            applyActiveThemeAndCosmetic();
+            audio.playUnlock();
+            const r = card.getBoundingClientRect();
+            vfx.spawnConfetti(r.left + r.width / 2, r.top + r.height / 2, { count: 22, rainbow: true });
+            renderWardrobeModal();
+          } else {
+            audio.playGentleBonk();
+            bounceElement(card, 'is-shake-nope', 280);
+          }
+        }
+      });
+      frag.appendChild(card);
+    }
+  } else {
+    for (const id of COSMETIC_ORDER) {
+      const cos = COSMETICS_CONFIG[id];
+      const unlocked = toyboxStore.unlockedCosmetics.includes(id);
+      const equipped = toyboxStore.activeCosmetic === id;
+      const canAfford = stars >= cos.cost;
+
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = `wardrobe-card${unlocked ? ' is-unlocked' : ''}${equipped ? ' is-equipped' : ''}${!unlocked && canAfford ? ' is-affordable' : ''}`;
+      card.setAttribute('role', 'listitem');
+
+      const preview = document.createElement('div');
+      preview.className = 'w-mascot-preview';
+      preview.innerHTML = buildMascotSVG(1, { cosmeticId: id, theme: getTheme(toyboxStore.activeTheme), size: 52 });
+
+      const title = document.createElement('strong');
+      title.className = 'w-card-title text-stroke';
+      title.textContent = cos.name;
+
+      const cta = document.createElement('span');
+      cta.className = `w-card-cta${equipped ? ' is-on' : ''}`;
+      cta.textContent = equipped ? 'EQUIPPED' : unlocked ? 'EQUIP' : `⭐ ${cos.cost}`;
+
+      card.append(preview, title, cta);
+      card.addEventListener('click', () => {
+        if (unlocked) {
+          selectCosmetic(toyboxStore, id);
+          saveToyboxStore(toyboxStore);
+          applyActiveThemeAndCosmetic();
+          audio.playButtonUp();
+          renderWardrobeModal();
+        } else {
+          const res = unlockCosmetic(toyboxStore, id);
+          if (res.ok) {
+            saveToyboxStore(toyboxStore);
+            applyActiveThemeAndCosmetic();
+            audio.playUnlock();
+            const r = card.getBoundingClientRect();
+            vfx.spawnConfetti(r.left + r.width / 2, r.top + r.height / 2, { count: 22, rainbow: true });
+            renderWardrobeModal();
+          } else {
+            audio.playGentleBonk();
+            bounceElement(card, 'is-shake-nope', 280);
+          }
+        }
+      });
+      frag.appendChild(card);
+    }
+  }
+  dom.wardrobeGrid.appendChild(frag);
+}
+
+function openWardrobeModal() {
+  if (!dom.wardrobeModal) return;
+  if (wardrobeCloseTimer !== null) {
+    clearTimeout(wardrobeCloseTimer);
+    wardrobeCloseTimer = null;
+  }
+  renderWardrobeModal();
+  dom.wardrobeModal.classList.remove('is-closing');
+  dom.wardrobeModal.hidden = false;
+}
+
+function closeWardrobeModal() {
+  if (!dom.wardrobeModal || dom.wardrobeModal.hidden || dom.wardrobeModal.classList.contains('is-closing')) return;
+  dom.wardrobeModal.classList.add('is-closing');
+  wardrobeCloseTimer = setTimeout(() => {
+    wardrobeCloseTimer = null;
+    dom.wardrobeModal.hidden = true;
+    dom.wardrobeModal.classList.remove('is-closing');
+  }, 160);
+}
+
+function showShareFeedback(msg) {
+  if (!dom.shareFeedback) return;
+  dom.shareFeedback.textContent = msg;
+  dom.shareFeedback.hidden = false;
+  if (shareFeedbackTimer) clearTimeout(shareFeedbackTimer);
+  shareFeedbackTimer = setTimeout(() => {
+    shareFeedbackTimer = null;
+    if (dom.shareFeedback) dom.shareFeedback.hidden = true;
+  }, 1800);
+}
+
+function openShareModal() {
+  if (!dom.shareModal || !dom.shareCanvas || !state || state.phase !== 'finished') return;
+  if (shareCloseTimer !== null) {
+    clearTimeout(shareCloseTimer);
+    shareCloseTimer = null;
+  }
+  const names = getPlayerNames();
+  const areasInfo = computeAreas(state);
+  const verdictTitle = dom.verdictTitle ? dom.verdictTitle.textContent : 'HEXCLASH';
+  const modeOption = dom.selectMode?.selectedOptions?.[0];
+  const modeLabel = modeOption ? modeOption.textContent : state.mode;
+  const eloText = !dom.verdictElo?.hidden ? dom.verdictElo.textContent : '';
+  const ratingStars = lastMatchReward ? lastMatchReward.ratingStars : 1;
+  const starsEarned = !isReplayMode && lastMatchReward ? lastMatchReward.totalEarned : 0;
+
+  lastShareSummaryText = buildShareSummary({
+    verdictTitle,
+    modeLabel,
+    totalCells: state.totalCells,
+    scores: state.scores,
+    numPlayers: state.numPlayers || 2,
+    starsEarned,
+    ratingStars,
+    eloText,
+    shareUrl: DEFAULT_SHARE_URL,
+  });
+
+  renderMatchShareCanvas(dom.shareCanvas, {
+    state,
+    areasInfo,
+    names,
+    verdictTitle,
+    modeLabel,
+    ratingStars,
+    starsEarned,
+    isNewBest: lastIsNewBest && !isReplayMode,
+    eloText,
+    theme: getTheme(toyboxStore.activeTheme),
+    shareUrl: DEFAULT_SHARE_URL,
+  });
+
+  if (dom.shareFeedback) dom.shareFeedback.hidden = true;
+  dom.shareModal.classList.remove('is-closing');
+  dom.shareModal.hidden = false;
+}
+
+function closeShareModal() {
+  if (!dom.shareModal || dom.shareModal.hidden || dom.shareModal.classList.contains('is-closing')) return;
+  dom.shareModal.classList.add('is-closing');
+  shareCloseTimer = setTimeout(() => {
+    shareCloseTimer = null;
+    dom.shareModal.hidden = true;
+    dom.shareModal.classList.remove('is-closing');
+  }, 160);
+}
+
+function toggleSound() {
+  toyboxStore.soundMuted = !toyboxStore.soundMuted;
+  audio.setMuted(toyboxStore.soundMuted);
+  saveToyboxStore(toyboxStore);
+  syncSoundAndHapticsUI();
+  if (!toyboxStore.soundMuted) {
+    audio.playButtonUp();
+    if (feverActive && !isPaused) audio.startFeverLoop();
+  }
+}
+
+function toggleHaptics() {
+  toyboxStore.hapticsEnabled = !toyboxStore.hapticsEnabled;
+  audio.setHapticsEnabled(toyboxStore.hapticsEnabled);
+  saveToyboxStore(toyboxStore);
+  syncSoundAndHapticsUI();
+  if (toyboxStore.hapticsEnabled) audio.haptic('tap');
+}
+
+function dismissTitleOverlay() {
+  if (titleDismissed) return;
+  titleDismissed = true;
+  audio.unlock();
+  audio.playFeverStart();
+  if (dom.btnTitlePlay) {
+    const r = dom.btnTitlePlay.getBoundingClientRect();
+    vfx.spawnConfetti(r.left + r.width / 2, r.top + r.height / 2, { count: 28, rainbow: true });
+  }
+  if (dom.titleOverlay) {
+    dom.titleOverlay.classList.add('is-leaving');
+    setTimeout(() => {
+      dom.titleOverlay.hidden = true;
+    }, 260);
+  }
+}
+
+// Kid-forgiving magnetic pointer hit-test on #hex-board (catches slight edge misses on mobile)
+if (dom.hexBoard) {
+  dom.hexBoard.addEventListener('pointerdown', (e) => {
+    if (!titleDismissed) return;
+    if (!state || state.phase !== 'prep') return;
+    const hitCell = e.target instanceof Element ? e.target.closest('.hex-cell') : null;
+    if (hitCell) return; // direct click will fire normally
+    const nearestKey = renderer.findNearestLegalHex(
+      e.clientX,
+      e.clientY,
+      state,
+      JUICE_CONFIG.controls.magnetSnapRadiusFactor
+    );
+    if (nearestKey) {
+      handleHexClick(nearestKey);
+    }
+  });
+}
+
 // Event bindings
+if (dom.btnTitlePlay) dom.btnTitlePlay.addEventListener('click', dismissTitleOverlay);
+if (dom.btnSoundToggle) dom.btnSoundToggle.addEventListener('click', toggleSound);
+if (dom.btnWardrobeSound) dom.btnWardrobeSound.addEventListener('click', toggleSound);
+if (dom.btnWardrobeHaptics) dom.btnWardrobeHaptics.addEventListener('click', toggleHaptics);
+if (dom.btnWardrobe) dom.btnWardrobe.addEventListener('click', openWardrobeModal);
+if (dom.btnCloseWardrobe) dom.btnCloseWardrobe.addEventListener('click', closeWardrobeModal);
+if (dom.wardrobeModal) {
+  dom.wardrobeModal.addEventListener('click', (e) => {
+    if (e.target === dom.wardrobeModal) closeWardrobeModal();
+  });
+}
+for (const tab of dom.wardrobeTabs) {
+  tab.addEventListener('click', () => {
+    activeWardrobeTab = tab.dataset.wtab || 'themes';
+    renderWardrobeModal();
+  });
+}
+
+if (dom.btnShare) dom.btnShare.addEventListener('click', openShareModal);
+if (dom.btnCloseShare) dom.btnCloseShare.addEventListener('click', closeShareModal);
+if (dom.shareModal) {
+  dom.shareModal.addEventListener('click', (e) => {
+    if (e.target === dom.shareModal) closeShareModal();
+  });
+}
+if (dom.btnShareNative) {
+  dom.btnShareNative.addEventListener('click', async () => {
+    const res = await shareMatchCard(dom.shareCanvas, lastShareSummaryText, DEFAULT_SHARE_URL);
+    if (res.ok) {
+      showShareFeedback(res.method === 'download' ? 'Saved PNG!' : 'Shared! 🎉');
+      audio.playUnlock();
+    }
+  });
+}
+if (dom.btnShareDownload) {
+  dom.btnShareDownload.addEventListener('click', async () => {
+    const ok = await downloadMatchCard(dom.shareCanvas, `hexclash-${state?.totalCells || 61}.png`);
+    if (ok) {
+      showShareFeedback('Saved PNG! 📸');
+      audio.playButtonUp();
+    }
+  });
+}
+if (dom.btnShareCopy) {
+  dom.btnShareCopy.addEventListener('click', async () => {
+    const res = await copyMatchCard(dom.shareCanvas, lastShareSummaryText, DEFAULT_SHARE_URL);
+    if (res.ok) {
+      showShareFeedback(res.mode === 'image' ? 'Image copied! 📋' : 'Score copied! 📋');
+      audio.playButtonUp();
+    }
+  });
+}
+
 dom.btnNewGame.addEventListener('click', startNewGame);
 dom.btnPlayAgain.addEventListener('click', startNewGame);
 if (dom.btnReplay) dom.btnReplay.addEventListener('click', startReplay);
@@ -1635,15 +2431,37 @@ for (const tab of dom.achFilterTabs) {
   });
 }
 
+// Visibility hardening: pause game tick timer when tab/app goes to background
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (tickTimer !== null) {
+      clearTimeout(tickTimer);
+      tickTimer = null;
+    }
+  } else if (state && state.phase === 'fighting' && !isPaused && tickTimer === null) {
+    scheduleNextTick(120);
+  }
+});
+
 window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return;
+  if (!titleDismissed && (e.code === 'Space' || e.key === 'Enter')) {
+    e.preventDefault();
+    dismissTitleOverlay();
+    return;
+  }
   if (e.key === 'Escape') {
     closeRulesModal();
     closeAchievementsModal();
+    closeWardrobeModal();
+    closeShareModal();
     return;
   }
   const modalOpen =
-    !dom.rulesModal.hidden || (dom.achModal && !dom.achModal.hidden);
+    !dom.rulesModal.hidden ||
+    (dom.achModal && !dom.achModal.hidden) ||
+    (dom.wardrobeModal && !dom.wardrobeModal.hidden) ||
+    (dom.shareModal && !dom.shareModal.hidden);
   if (e.code === 'Space' && state && state.phase === 'fighting' && !modalOpen) {
     e.preventDefault();
     togglePause();
@@ -1656,6 +2474,10 @@ window.addEventListener('keydown', (e) => {
 bindJuicyButtons(document);
 dom.selectMode.value = initialPrefs.mode;
 dom.selectSize.value = initialPrefs.preset;
+applyActiveThemeAndCosmetic();
+syncSoundAndHapticsUI();
+syncToyboxStarsUI();
+syncFeverUI();
 syncFxToggleUI();
 syncAchievementHeader();
 if (dom.rulesBadge && hasSeenRules()) {

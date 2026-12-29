@@ -2,6 +2,17 @@
 
 const MAX_LIVE_PARTICLES = 44;
 
+let activeVfxEngine = null;
+let activeAudioEngine = null;
+
+export function setVfxEngine(engine) {
+  activeVfxEngine = engine || null;
+}
+
+export function setAudioEngine(audio) {
+  activeAudioEngine = audio || null;
+}
+
 const reducedMotionQuery =
   typeof window !== 'undefined' && typeof window.matchMedia === 'function'
     ? window.matchMedia('(prefers-reduced-motion: reduce)')
@@ -86,6 +97,10 @@ export function spawnScoreOrb(fromX, fromY, targetEl, {
   duration = 300,
   onArrive = null,
 } = {}) {
+  if (activeVfxEngine) {
+    activeVfxEngine.spawnOrb(fromX, fromY, targetEl, { color, icon: 'orb', amount, duration, onArrive });
+    return;
+  }
   if (!targetEl || !Number.isFinite(fromX) || !Number.isFinite(fromY)) return;
   if (prefersReducedMotion()) {
     if (typeof onArrive === 'function') onArrive();
@@ -139,14 +154,21 @@ export function spawnScoreOrb(fromX, fromY, targetEl, {
 }
 
 /**
- * Delegates tactile squash-and-stretch spring physics to all juicy buttons.
+ * Delegates tactile squash-and-stretch spring physics & procedural clicks to all juicy buttons.
  */
 export function bindJuicyButtons(root = document) {
-  const trigger = (e) => {
-    const target = e.target instanceof Element
-      ? e.target.closest('.btn-juicy, .btn-speed')
-      : null;
+  const getBtn = (e) => (e.target instanceof Element ? e.target.closest('.btn-juicy, .btn-speed') : null);
+
+  root.addEventListener('pointerdown', (e) => {
+    const target = getBtn(e);
     if (!target || target.disabled) return;
+    if (activeAudioEngine) activeAudioEngine.playButtonDown();
+  }, { passive: true });
+
+  const trigger = (e) => {
+    const target = getBtn(e);
+    if (!target || target.disabled) return;
+    if (activeAudioEngine) activeAudioEngine.playButtonUp();
     if (prefersReducedMotion()) return;
     bounceElement(target, 'is-bouncing', 330);
   };
@@ -162,6 +184,10 @@ export function bindJuicyButtons(root = document) {
  * Spawns a radial burst of crisp 4-point sparkles and candy dots.
  */
 export function spawnSparkleBurst(x, y, { color = '#FFF066', count = 8, spread = 46 } = {}) {
+  if (activeVfxEngine) {
+    activeVfxEngine.spawnBurst(x, y, { color, count, spread: spread * 3.8 });
+    return;
+  }
   if (prefersReducedMotion() || !Number.isFinite(x) || !Number.isFinite(y)) return;
   const overlay = getOverlay();
   enforceParticleBudget(overlay, count);
@@ -201,6 +227,19 @@ export function spawnFlyingStar(fromX, fromY, targetEl, {
   duration = 430,
   onArrive = null,
 } = {}) {
+  if (activeVfxEngine) {
+    activeVfxEngine.spawnOrb(fromX, fromY, targetEl, {
+      color,
+      icon: icon === 'trophy' ? 'trophy' : 'star',
+      amount: 1.4,
+      duration,
+      onArrive: () => {
+        popCounter(targetEl);
+        if (typeof onArrive === 'function') onArrive();
+      },
+    });
+    return;
+  }
   if (!targetEl || !Number.isFinite(fromX) || !Number.isFinite(fromY)) return;
   if (prefersReducedMotion()) {
     if (typeof onArrive === 'function') onArrive();
@@ -273,6 +312,10 @@ export function spawnFlyingStar(fromX, fromY, targetEl, {
  * Celebratory confetti + golden star fountain on match completion.
  */
 export function spawnVictoryConfetti(originX, originY, teamColor = '#FFC11A') {
+  if (activeVfxEngine) {
+    activeVfxEngine.spawnConfetti(originX, originY, { count: 42, teamColor });
+    return;
+  }
   if (prefersReducedMotion()) return;
   const overlay = getOverlay();
   const count = 26;

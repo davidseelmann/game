@@ -58,7 +58,9 @@ export class BoardRenderer {
       grid: el('g', { id: 'layer-grid' }),
       links: el('g', { id: 'layer-links' }),
       innerGrid: el('g', { id: 'layer-inner-grid' }),
+      golden: el('g', { id: 'layer-golden' }),
       stones: el('g', { id: 'layer-stones' }),
+      hint: el('g', { id: 'layer-hint' }),
       labels: el('g', { id: 'layer-labels' }),
       fx: el('g', { id: 'layer-fx' }),
     };
@@ -69,7 +71,9 @@ export class BoardRenderer {
       this.layers.grid,
       this.layers.links,
       this.layers.innerGrid,
+      this.layers.golden,
       this.layers.stones,
+      this.layers.hint,
       this.layers.labels,
       this.layers.fx
     );
@@ -206,6 +210,153 @@ export class BoardRenderer {
     return { x: transformed.x, y: transformed.y };
   }
 
+  _setGradStops(id, colors) {
+    if (!this.svg || typeof this.svg.querySelector !== 'function' || !Array.isArray(colors)) return;
+    const grad = this.svg.querySelector(`#${id}`);
+    if (!grad || !grad.children) return;
+    const stops = grad.children;
+    for (let i = 0; i < stops.length && i < colors.length; i++) {
+      stops[i].setAttribute('stop-color', colors[i]);
+    }
+  }
+
+  applyTheme(theme) {
+    if (!theme) return;
+    this.activeTheme = theme;
+    this._setGradStops('grad-frame-stone', theme.trayStone);
+    this._setGradStops('grad-arena-bed', theme.trayBed);
+    this._setGradStops('grad-gold', theme.trayGold);
+    this._setGradStops('grad-empty', theme.emptyTile);
+    this._setGradStops('grad-p1', theme.p1.grad);
+    this._setGradStops('grad-p2', theme.p2.grad);
+    this._setGradStops('grad-p3', theme.p3.grad);
+    this._setGradStops('grad-badge-p1', theme.p1.badge);
+    this._setGradStops('grad-badge-p2', theme.p2.badge);
+    this._setGradStops('grad-badge-p3', theme.p3.badge);
+    this._setGradStops('grad-gem-p1', theme.p1.gem);
+    this._setGradStops('grad-gem-p2', theme.p2.gem);
+    this._setGradStops('grad-gem-p3', theme.p3.gem);
+  }
+
+  findNearestLegalHex(clientX, clientY, state, maxFactor = 1.18) {
+    if (!state || state.phase !== 'prep' || !this.svg || typeof this.svg.createSVGPoint !== 'function') {
+      return null;
+    }
+    const ctm = this.svg.getScreenCTM();
+    if (!ctm || typeof ctm.inverse !== 'function') return null;
+    const pt = this.svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    const svgPt = pt.matrixTransform(ctm.inverse());
+    const maxDist = this.hexSize * maxFactor;
+    const maxDistSq = maxDist * maxDist;
+    let bestKey = null;
+    let bestDistSq = maxDistSq;
+
+    for (const [key, owner] of state.cells.entries()) {
+      if (owner !== null || !isLegalPlacement(state, key)) continue;
+      const pos = this.positions.get(key);
+      if (!pos) continue;
+      const dx = svgPt.x - pos.x;
+      const dy = svgPt.y - pos.y;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestKey = key;
+      }
+    }
+    return bestKey;
+  }
+
+  flashTile(key) {
+    const pos = this.positions.get(key);
+    if (!pos) return;
+    const flash = el('polygon', {
+      class: 'fx-hit-flash',
+      points: hexPolygonPoints(pos.x, pos.y, this.drawSize * 0.96),
+    });
+    this.layers.fx.appendChild(flash);
+    setTimeout(() => flash.remove(), 110);
+  }
+
+  renderGoldenHexes(goldenKeys) {
+    if (!this.layers.golden) return;
+    this.layers.golden.innerHTML = '';
+    if (!goldenKeys || goldenKeys.size === 0) return;
+
+    const r = Math.max(9.5, this.drawSize * 0.36);
+    for (const key of goldenKeys) {
+      const pos = this.positions.get(key);
+      if (!pos) continue;
+      const wrap = el('g', {
+        class: 'golden-hex-wrap',
+        transform: `translate(${pos.x.toFixed(2)}, ${pos.y.toFixed(2)})`,
+      });
+      const bob = el('g', { class: 'golden-hex-bob' });
+      const pts = [];
+      for (let i = 0; i < 10; i++) {
+        const ang = (Math.PI / 5) * i - Math.PI / 2;
+        const rad = i % 2 === 0 ? r : r * 0.46;
+        pts.push(`${(Math.cos(ang) * rad).toFixed(1)},${(Math.sin(ang) * rad).toFixed(1)}`);
+      }
+      bob.append(
+        el('circle', {
+          class: 'golden-hex-halo',
+          cx: '0',
+          cy: '0',
+          r: (this.drawSize * 0.62).toFixed(1),
+        }),
+        el('polygon', {
+          class: 'golden-hex-star',
+          points: pts.join(' '),
+        }),
+        el('circle', {
+          class: 'golden-hex-spec',
+          cx: (-r * 0.22).toFixed(1),
+          cy: (-r * 0.24).toFixed(1),
+          r: (r * 0.16).toFixed(1),
+        }),
+        el('path', {
+          class: 'golden-hex-gleam',
+          d: `M 0 ${(-r * 1.18).toFixed(1)} L ${(r * 0.2).toFixed(1)} ${(-r * 0.2).toFixed(1)} L ${(r * 1.18).toFixed(1)} 0 L ${(r * 0.2).toFixed(1)} ${(r * 0.2).toFixed(1)} L 0 ${(r * 1.18).toFixed(1)} L ${(-r * 0.2).toFixed(1)} ${(r * 0.2).toFixed(1)} L ${(-r * 1.18).toFixed(1)} 0 L ${(-r * 0.2).toFixed(1)} ${(-r * 0.2).toFixed(1)} Z`,
+        })
+      );
+      wrap.appendChild(bob);
+      this.layers.golden.appendChild(wrap);
+    }
+  }
+
+  renderHintHex(hintKey) {
+    if (!this.layers.hint) return;
+    this.layers.hint.innerHTML = '';
+    if (!hintKey) return;
+    const pos = this.positions.get(hintKey);
+    if (!pos) return;
+    const g = el('g', {
+      class: 'hint-tap-wrap',
+      transform: `translate(${pos.x.toFixed(2)}, ${pos.y.toFixed(2)})`,
+    });
+    g.append(
+      el('polygon', {
+        class: 'hint-hex-ring',
+        points: hexPolygonPoints(0, 0, this.drawSize * 0.96),
+      }),
+      el('circle', {
+        class: 'hint-pulse-dot',
+        cx: '0',
+        cy: '0',
+        r: (this.drawSize * 0.28).toFixed(1),
+      }),
+      el('circle', {
+        class: 'hint-pulse-ring',
+        cx: '0',
+        cy: '0',
+        r: (this.drawSize * 0.44).toFixed(1),
+      })
+    );
+    this.layers.hint.appendChild(g);
+  }
+
   initBoard(state) {
     this.currentRadius = state.radius;
     this.hexSize = HEX_SIZE_BY_RADIUS[state.radius] || 35;
@@ -220,7 +371,9 @@ export class BoardRenderer {
     this.layers.grid.innerHTML = '';
     this.layers.links.innerHTML = '';
     this.layers.innerGrid.innerHTML = '';
+    this.layers.golden.innerHTML = '';
     this.layers.stones.innerHTML = '';
+    this.layers.hint.innerHTML = '';
     this.layers.labels.innerHTML = '';
     this.layers.fx.innerHTML = '';
 
@@ -240,7 +393,7 @@ export class BoardRenderer {
     }
 
     for (const id of ['grad-p1', 'grad-p2', 'grad-p3']) {
-      const grad = this.svg.querySelector(`#${id}`);
+      const grad = typeof this.svg.querySelector === 'function' ? this.svg.querySelector(`#${id}`) : null;
       if (grad) {
         grad.setAttribute('x1', minX.toFixed(1));
         grad.setAttribute('y1', minY.toFixed(1));
@@ -338,6 +491,15 @@ export class BoardRenderer {
         fill: '#FFFFFF',
       });
 
+      const pillSpec = el('ellipse', {
+        class: 'tile-specular-pill',
+        cx: (pos.x - drawSize * 0.24).toFixed(1),
+        cy: (pos.y - drawSize * 0.36).toFixed(1),
+        rx: (drawSize * 0.22).toFixed(1),
+        ry: (drawSize * 0.09).toFixed(1),
+        transform: `rotate(-28 ${(pos.x - drawSize * 0.24).toFixed(1)} ${(pos.y - drawSize * 0.36).toFixed(1)})`,
+      });
+
       const preview = el('polygon', {
         class: 'preview-stone',
         points: diamondPoints(pos.x, pos.y, drawSize * 0.32),
@@ -347,7 +509,7 @@ export class BoardRenderer {
         'stroke-linejoin': 'round',
       });
 
-      group.append(poly, gloss, preview);
+      group.append(poly, gloss, pillSpec, preview);
       group.addEventListener('click', () => {
         if (typeof this.onHexClick === 'function') {
           this.onHexClick(c.key);
