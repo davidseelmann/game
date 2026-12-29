@@ -151,17 +151,20 @@ export class ToyboxVFX {
 
     this.popups = Array.from({ length: pCfg.popupPoolSize }, () => ({
       active: false,
+      tag: '',
+      spawnOrder: 0,
       text: '',
       x: 0,
       y: 0,
       vy: -56,
       color: '#FFF066',
-      size: 20,
+      size: 18,
       life: 0,
       maxLife: 0.78,
       scaleSpring: new Spring1D(0.2, JUICE_CONFIG.spring.popup),
     }));
     this.popupCursor = 0;
+    this.popupSeq = 0;
 
     this._onResize = () => this.resize();
     this._onVisibility = () => this._handleVisibility();
@@ -345,16 +348,14 @@ export class ToyboxVFX {
     }
   }
 
-  addTrauma(amount, kickX = 0, kickY = 0) {
-    if (this.reducedMotion) return;
-    this.trauma = Math.min(1, this.trauma + amount);
-    this.kickX = Math.max(-8, Math.min(8, this.kickX + kickX));
-    this.kickY = Math.max(-8, Math.min(8, this.kickY + kickY));
+  addTrauma() {
+    this.trauma = 0;
+    this.kickX = 0;
+    this.kickY = 0;
   }
 
-  zoomPunch(amount = JUICE_CONFIG.shake.zoomPunchScale) {
-    if (this.reducedMotion) return;
-    this.zoomSpring.impulse(amount * 16);
+  zoomPunch() {
+    // Screen shake and zoom punch intentionally disabled for steady board readability
   }
 
   _resetShakeTransform() {
@@ -514,20 +515,53 @@ export class ToyboxVFX {
     o.trailCount = 0;
   }
 
-  spawnPopup(x, y, text, { color = '#FFF066', size = 22, duration = 0.85, vy = -66 } = {}) {
+  spawnPopup(x, y, text, { color = '#FFF066', size = 18, duration = 0.8, vy = -58, tag = '' } = {}) {
     if (this.reducedMotion || !Number.isFinite(x) || !Number.isFinite(y) || !text) return;
-    const pop = this._allocPopup();
+    const clampedX = Math.max(58, Math.min(this.width - 58, x));
+    const clampedY = Math.max(46, Math.min(this.height - 46, y));
+
+    let pop = null;
+    if (tag) {
+      for (let i = 0; i < this.popups.length; i++) {
+        if (this.popups[i].active && this.popups[i].tag === tag) {
+          pop = this.popups[i];
+          break;
+        }
+      }
+    }
+
+    if (!pop) {
+      const maxActive = JUICE_CONFIG.particles.maxActivePopups || 2;
+      let activeCount = 0;
+      let oldest = null;
+      for (let i = 0; i < this.popups.length; i++) {
+        const candidate = this.popups[i];
+        if (!candidate.active) continue;
+        activeCount += 1;
+        if (!oldest || candidate.spawnOrder < oldest.spawnOrder) {
+          oldest = candidate;
+        }
+      }
+      if (activeCount >= maxActive && oldest) {
+        pop = oldest;
+      } else {
+        pop = this._allocPopup();
+      }
+    }
+
     pop.active = true;
+    pop.tag = tag || '';
+    pop.spawnOrder = ++this.popupSeq;
     pop.text = String(text);
-    pop.x = Math.max(52, Math.min(this.width - 52, x));
-    pop.y = Math.max(46, Math.min(this.height - 46, y));
+    pop.x = clampedX;
+    pop.y = clampedY;
     pop.vy = vy;
     pop.color = color;
     pop.size = size;
     pop.life = 0;
     pop.maxLife = duration;
-    pop.scaleSpring.snap(0.25);
-    pop.scaleSpring.target = 1.05;
+    pop.scaleSpring.snap(0.32);
+    pop.scaleSpring.target = 1.04;
     pop.scaleSpring.impulse(12);
   }
 
@@ -556,24 +590,13 @@ export class ToyboxVFX {
     this._drawVFX(dt);
   }
 
-  _updateShake(dt) {
-    this.trauma = Math.max(0, this.trauma - JUICE_CONFIG.shake.decayPerSec * dt);
-    this.kickX *= Math.pow(0.001, dt);
-    this.kickY *= Math.pow(0.001, dt);
-    const zoom = this.zoomSpring.step(dt);
-
-    if (!this.shakeTarget) return;
-    if (this.reducedMotion || (this.trauma < 0.004 && Math.abs(zoom) < 0.001 && Math.abs(this.kickX) < 0.1)) {
+  _updateShake() {
+    this.trauma = 0;
+    this.kickX = 0;
+    this.kickY = 0;
+    if (this.shakeTarget && this.shakeTarget.style.transform) {
       this.shakeTarget.style.transform = '';
-      return;
     }
-    const shake = this.trauma * this.trauma;
-    const maxOff = JUICE_CONFIG.shake.maxOffsetPx;
-    const ox = (Math.sin(this.time * 57) * 0.7 + (Math.random() - 0.5) * 0.6) * maxOff * shake + this.kickX;
-    const oy = (Math.cos(this.time * 63) * 0.7 + (Math.random() - 0.5) * 0.6) * maxOff * shake + this.kickY;
-    const rot = Math.sin(this.time * 43) * JUICE_CONFIG.shake.maxRotDeg * shake;
-    const sc = 1 + Math.max(-0.02, Math.min(0.05, zoom));
-    this.shakeTarget.style.transform = `translate3d(${ox.toFixed(2)}px, ${oy.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg) scale(${sc.toFixed(4)})`;
   }
 
   _updateCloudsAndMotes(dt) {

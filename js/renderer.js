@@ -103,9 +103,9 @@ export class BoardRenderer {
         ['100%', '#0B1426'],
       ]),
       mkGrad('grad-empty', '0%', '0%', '0%', '100%', [
-        ['0%', '#3B5278'],
-        ['55%', '#2B3E5E'],
-        ['100%', '#1E2D47'],
+        ['0%', '#4E5563'],
+        ['55%', '#393F4C'],
+        ['100%', '#272B36'],
       ]),
       mkGrad('grad-p1', '-260', '-260', '260', '260', [
         ['0%', '#FF9457'],
@@ -178,18 +178,18 @@ export class BoardRenderer {
 
     const badgeFilter = el('filter', {
       id: 'badge-shadow',
-      x: '-35%',
-      y: '-30%',
-      width: '170%',
-      height: '180%',
+      x: '-40%',
+      y: '-35%',
+      width: '180%',
+      height: '190%',
     });
     badgeFilter.appendChild(
       el('feDropShadow', {
         dx: '0',
-        dy: '3',
-        stdDeviation: '2.8',
+        dy: '3.5',
+        stdDeviation: '3.2',
         'flood-color': '#000000',
-        'flood-opacity': '0.45',
+        'flood-opacity': '0.56',
       })
     );
 
@@ -277,6 +277,23 @@ export class BoardRenderer {
     });
     this.layers.fx.appendChild(flash);
     setTimeout(() => flash.remove(), 110);
+  }
+
+  setAimedHex(key) {
+    if (this._aimedKey === key) return;
+    if (this._aimedKey) {
+      const prev = this.tileNodes.get(this._aimedKey);
+      if (prev && prev.group && prev.group.classList) prev.group.classList.remove('is-aimed');
+    }
+    this._aimedKey = key || null;
+    if (this._aimedKey) {
+      const next = this.tileNodes.get(this._aimedKey);
+      if (next && next.group && next.group.classList && next.group.classList.contains('is-legal')) {
+        next.group.classList.add('is-aimed');
+      } else {
+        this._aimedKey = null;
+      }
+    }
   }
 
   renderGoldenHexes(goldenKeys) {
@@ -526,6 +543,13 @@ export class BoardRenderer {
       this.initBoard(state);
     }
 
+    if (this.svg && this.svg.classList) {
+      this.svg.classList.toggle('is-your-turn', Boolean(interactive && state.phase === 'prep'));
+    }
+    if (!interactive || state.phase !== 'prep') {
+      this.setAimedHex(null);
+    }
+
     const previewColor =
       state.currentPlayer === 1
         ? '#FF8B4D'
@@ -660,11 +684,11 @@ export class BoardRenderer {
       this.layers.stones.appendChild(g);
     }
 
-    // Floating, glossy, drop-shadowed territory count badges with merge/growth bounce
+    // Floating, glossy, dynamically scaled territory count medallions with player-colored outer rims
     this.layers.labels.innerHTML = '';
     if (areasInfo && areasInfo.areas.length > 0) {
-      const fontSize = state.radius === 5 ? 14 : 15.5;
-      const r = state.radius === 5 ? 13.5 : 15;
+      const baseFontSize = state.radius === 5 ? 13.5 : 15;
+      const baseR = state.radius === 5 ? 13 : 14.5;
       for (const area of areasInfo.areas) {
         if (area.size < 2 && state.phase !== 'finished') continue;
         const pos = this.positions.get(area.labelKey);
@@ -673,7 +697,10 @@ export class BoardRenderer {
         const offsetY = isSeed ? -this.drawSize * 0.44 : 0;
 
         const labelText = String(area.size);
-        const badgeR = labelText.length >= 2 ? r + 2.5 : r;
+        const sizeBoost = Math.min(0.32, Math.log2(Math.max(1, area.size)) * 0.06);
+        const digitPad = labelText.length >= 2 ? 2.2 : 0;
+        const badgeR = (baseR + digitPad) * (0.94 + sizeBoost * 0.72);
+        const fontSize = baseFontSize * (0.96 + sizeBoost * 0.42);
         const cy = pos.y + offsetY;
         const shouldBounce =
           bounceAreaKeys && area.cells.some((cellKey) => bounceAreaKeys.has(cellKey));
@@ -689,6 +716,12 @@ export class BoardRenderer {
 
         inner.append(
           el('circle', {
+            class: `area-badge-rim is-p${area.owner}`,
+            cx: '0',
+            cy: '1.2',
+            r: (badgeR + 2.4).toFixed(2),
+          }),
+          el('circle', {
             class: `area-badge-bg is-p${area.owner}`,
             cx: '0',
             cy: '0',
@@ -698,15 +731,15 @@ export class BoardRenderer {
             class: 'area-badge-gloss',
             cx: '0',
             cy: (-badgeR * 0.44).toFixed(2),
-            rx: (badgeR * 0.64).toFixed(2),
-            ry: (badgeR * 0.28).toFixed(2),
+            rx: (badgeR * 0.62).toFixed(2),
+            ry: (badgeR * 0.26).toFixed(2),
           }),
           Object.assign(
             el('text', {
               class: 'area-badge-text',
               x: '0',
               y: '0.6',
-              style: `font-size: ${fontSize}px`,
+              style: `font-size: ${fontSize.toFixed(1)}px`,
             }),
             { textContent: labelText }
           )

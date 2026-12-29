@@ -11,16 +11,17 @@ export const JUICE_CONFIG = Object.freeze({
   }),
 
   shake: Object.freeze({
-    placeTrauma: 0.14,
-    clashTrauma: 0.22,
-    bigClashTrauma: 0.36,
-    mergeTrauma: 0.30,
-    goldenTrauma: 0.32,
-    victoryTrauma: 0.42,
-    maxOffsetPx: 14,
-    maxRotDeg: 1.8,
+    enabled: false,
+    placeTrauma: 0,
+    clashTrauma: 0,
+    bigClashTrauma: 0,
+    mergeTrauma: 0,
+    goldenTrauma: 0,
+    victoryTrauma: 0,
+    maxOffsetPx: 0,
+    maxRotDeg: 0,
     decayPerSec: 2.6,
-    zoomPunchScale: 0.028,
+    zoomPunchScale: 0,
   }),
 
   spring: Object.freeze({
@@ -36,6 +37,7 @@ export const JUICE_CONFIG = Object.freeze({
     ringPoolSize: 28,
     orbPoolSize: 32,
     popupPoolSize: 24,
+    maxActivePopups: 2,
     trailLength: 10,
     placeCount: 10,
     dustCount: 6,
@@ -45,18 +47,6 @@ export const JUICE_CONFIG = Object.freeze({
     goldenCount: 24,
     victoryCount: 44,
     newBestCount: 38,
-  }),
-
-  combo: Object.freeze({
-    maxCallouts: 6,
-    callouts: Object.freeze([
-      'GREAT!',
-      'AWESOME!',
-      'SUPER!',
-      'BOOM!',
-      'UNSTOPPABLE!',
-      'LEGENDARY!',
-    ]),
   }),
 
   controls: Object.freeze({
@@ -101,11 +91,11 @@ export const THEME_CONFIG = Object.freeze({
     patternColor: 'rgba(255, 255, 255, 0.055)',
     cloudColor: 'rgba(186, 224, 255, 0.09)',
     trayStone: ['#5A749E', '#364A6E', '#1E2C47'],
-    trayBed: ['#192C4A', '#0D192E'],
+    trayBed: ['#172030', '#0D131F'],
     trayGold: ['#FFF380', '#FFC11A', '#D48200'],
-    emptyTile: ['#4B6896', '#354E75', '#253857'],
-    emptyDepth: '#132036',
-    emptyStroke: '#1A2B47',
+    emptyTile: ['#4E5563', '#393F4C', '#272B36'],
+    emptyDepth: '#171A22',
+    emptyStroke: '#1D212B',
     p1: Object.freeze({
       grad: ['#FFA061', '#FF5230', '#C91F14'],
       badge: ['#FF924D', '#EB3B1E', '#AD1A0E'],

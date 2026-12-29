@@ -130,9 +130,9 @@ const dom = {
   flankP1: document.getElementById('flank-p1'),
   flankP2: document.getElementById('flank-p2'),
   flankP3: document.getElementById('flank-p3'),
-  emblemP1: document.querySelector('.emblem-p1'),
-  emblemP2: document.querySelector('.emblem-p2'),
-  emblemP3: document.querySelector('.emblem-p3'),
+  emblemP1: document.querySelector('.emblem-p1 .emblem-mascot-host'),
+  emblemP2: document.querySelector('.emblem-p2 .emblem-mascot-host'),
+  emblemP3: document.querySelector('.emblem-p3 .emblem-mascot-host'),
   labelP1: document.getElementById('label-p1'),
   labelP2: document.getElementById('label-p2'),
   labelP3: document.getElementById('label-p3'),
@@ -164,9 +164,6 @@ const dom = {
   scoreCaptionP1: document.getElementById('score-caption-p1'),
   scoreCaptionP2: document.getElementById('score-caption-p2'),
   scoreCaptionP3: document.getElementById('score-caption-p3'),
-  scoreMeterP1: document.getElementById('score-meter-p1'),
-  scoreMeterP2: document.getElementById('score-meter-p2'),
-  scoreMeterP3: document.getElementById('score-meter-p3'),
   scoreTug: document.getElementById('score-tug'),
   tugSegP1: document.getElementById('tug-seg-p1'),
   tugSegP2: document.getElementById('tug-seg-p2'),
@@ -190,40 +187,62 @@ const dom = {
 
   turnToast: document.getElementById('turn-toast'),
   hexBoard: document.getElementById('hex-board'),
+  btnShowResults: document.getElementById('btn-show-results'),
   btnFxToggle: document.getElementById('btn-fx-toggle'),
-  fxToggleLabel: document.getElementById('fx-toggle-label'),
+  fxIconOn: document.getElementById('fx-icon-on'),
+  fxIconOff: document.getElementById('fx-icon-off'),
+  btnSettings: document.getElementById('btn-settings'),
 
   railPrep: document.getElementById('rail-prep'),
   phaseLabel: document.getElementById('phase-label'),
   phaseDetail: document.getElementById('phase-detail'),
   progressFill: document.getElementById('progress-fill'),
 
-  railFight: document.getElementById('rail-fight'),
+  fightTransport: document.getElementById('fight-transport'),
   fightDockStatus: document.getElementById('fight-dock-status'),
   fightDockEyebrow: document.getElementById('fight-dock-eyebrow'),
   btnPlayPause: document.getElementById('btn-play-pause'),
   playPauseSvg: document.getElementById('play-pause-svg'),
   playPauseLabel: document.getElementById('play-pause-label'),
-  speedButtons: Array.from(document.querySelectorAll('.btn-speed')),
+  btnSpeedCycle: document.getElementById('btn-speed-cycle'),
+  speedCycleLabel: document.getElementById('speed-cycle-label'),
   btnSkip: document.getElementById('btn-skip'),
   fightCounter: document.getElementById('fight-counter'),
 
-  railVerdict: document.getElementById('rail-verdict'),
-  verdictStars: document.getElementById('verdict-stars'),
-  verdictSwatch: document.getElementById('verdict-swatch'),
-  verdictTitle: document.getElementById('verdict-title'),
-  verdictNewBest: document.getElementById('verdict-new-best'),
-  verdictEloSep: document.getElementById('verdict-elo-sep'),
-  verdictElo: document.getElementById('verdict-elo'),
-  verdictStarsEarned: document.getElementById('verdict-stars-earned'),
-  verdictMeta: document.getElementById('verdict-meta'),
+  finishedDock: document.getElementById('finished-dock'),
   btnReplay: document.getElementById('btn-replay'),
   btnShare: document.getElementById('btn-share'),
   btnPlayAgain: document.getElementById('btn-play-again'),
 
+  verdictModal: document.getElementById('verdict-modal'),
+  btnViewBoard: document.getElementById('btn-view-board'),
+  verdictStars: document.getElementById('verdict-stars'),
+  verdictSwatch: document.getElementById('verdict-swatch'),
+  verdictTitle: document.getElementById('verdict-title'),
+  verdictSubtitle: document.getElementById('verdict-subtitle'),
+  verdictNewBest: document.getElementById('verdict-new-best'),
+  verdictEloSep: document.getElementById('verdict-elo-sep'),
+  verdictElo: document.getElementById('verdict-elo'),
+  verdictStarsEarned: document.getElementById('verdict-stars-earned'),
+  verdictScores: document.getElementById('verdict-scores'),
+  verdictMeta: document.getElementById('verdict-meta'),
+  btnVerdictReplay: document.getElementById('btn-verdict-replay'),
+  btnVerdictPlayAgain: document.getElementById('btn-verdict-play-again'),
+  btnVerdictShare: document.getElementById('btn-verdict-share'),
+
+  settingsModal: document.getElementById('settings-modal'),
+  btnCloseSettings: document.getElementById('btn-close-settings'),
+  btnSettingsSound: document.getElementById('btn-settings-sound'),
+  btnSettingsHaptics: document.getElementById('btn-settings-haptics'),
+  btnSettingsFx: document.getElementById('btn-settings-fx'),
+  btnSettingsRules: document.getElementById('btn-settings-rules'),
+  btnSettingsNew: document.getElementById('btn-settings-new'),
+
   titleOverlay: document.getElementById('title-overlay'),
   titleMascotP1: document.getElementById('title-mascot-p1'),
   titleMascotP2: document.getElementById('title-mascot-p2'),
+  btnTitleMode: document.getElementById('btn-title-mode'),
+  titleModeLabel: document.getElementById('title-mode-label'),
   btnTitlePlay: document.getElementById('btn-title-play'),
 
   wardrobeModal: document.getElementById('wardrobe-modal'),
@@ -276,7 +295,6 @@ const audio = new ToyboxAudio({
 const vfx = new ToyboxVFX({
   bgCanvas: dom.bgCanvas,
   vfxCanvas: dom.vfxCanvas,
-  shakeTarget: dom.boardHero,
   theme: getTheme(toyboxStore.activeTheme),
 });
 setVfxEngine(vfx);
@@ -330,8 +348,16 @@ let comboAudioStep = 0;
 let bufferedHexKey = null;
 let bufferedHexTime = 0;
 let starRevealTimers = [];
+let verdictDelayTimer = null;
+let verdictDismissedToBoard = false;
+let settingsCloseTimer = null;
+let verdictCloseTimer = null;
 let titleDismissed = false;
 let lastShareSummaryText = '';
+
+const SPEED_CYCLE_ORDER = ['slow', 'normal', 'fast'];
+const SPEED_LABEL_BY_MODE = { slow: '1x', normal: '2x', fast: '4x' };
+const SPEED_NAME_BY_MODE = { slow: 'Slow', normal: 'Normal', fast: 'Fast' };
 
 const renderer = new BoardRenderer(dom.hexBoard, {
   onHexClick: handleHexClick,
@@ -724,6 +750,132 @@ function syncSoundAndHapticsUI() {
     dom.btnWardrobeHaptics.textContent = toyboxStore.hapticsEnabled ? '📳 Buzz ON' : '📳 Buzz OFF';
     dom.btnWardrobeHaptics.setAttribute('aria-pressed', String(toyboxStore.hapticsEnabled));
   }
+  if (dom.btnSettingsSound) {
+    dom.btnSettingsSound.textContent = unmuted ? '🔊 SFX ON' : '🔇 SFX OFF';
+    dom.btnSettingsSound.setAttribute('aria-pressed', String(unmuted));
+  }
+  if (dom.btnSettingsHaptics) {
+    dom.btnSettingsHaptics.textContent = toyboxStore.hapticsEnabled ? '📳 Buzz ON' : '📳 Buzz OFF';
+    dom.btnSettingsHaptics.setAttribute('aria-pressed', String(toyboxStore.hapticsEnabled));
+  }
+}
+
+function syncTitleModeLabel() {
+  if (!dom.titleModeLabel) return;
+  const modeOpt = dom.selectMode?.selectedOptions?.[0];
+  const modeLabel = modeOpt ? modeOpt.textContent.trim() : 'vs Easy';
+  const preset = normalizeEloPreset(state?.preset || dom.selectSize?.value);
+  const hexCount = ELO_HEX_COUNT_BY_PRESET[preset] || 61;
+  dom.titleModeLabel.textContent = `${modeLabel} · ${hexCount} Hex`;
+}
+
+function syncSpeedCycleUI() {
+  if (!dom.btnSpeedCycle) return;
+  const label = SPEED_LABEL_BY_MODE[speed] || '2x';
+  const name = SPEED_NAME_BY_MODE[speed] || 'Normal';
+  if (dom.speedCycleLabel) dom.speedCycleLabel.textContent = label;
+  dom.btnSpeedCycle.setAttribute('aria-label', `Speed ${name} (${label}), tap to cycle`);
+  dom.btnSpeedCycle.title = `Clash speed: ${name} (${label})`;
+}
+
+function cycleSpeed() {
+  const idx = SPEED_CYCLE_ORDER.indexOf(speed);
+  const next = SPEED_CYCLE_ORDER[(idx + 1) % SPEED_CYCLE_ORDER.length] || DEFAULT_PREFS.speed;
+  speed = normalizeSpeedMode(next) ?? DEFAULT_PREFS.speed;
+  speedController.setMode(speed);
+  persistCurrentPrefs();
+  if (speed === 'fast') handleAchievementEvent('use_speed_fast');
+  syncSpeedCycleUI();
+  syncUI();
+  if (state && state.phase === 'fighting' && !isPaused) {
+    scheduleNextTick();
+  }
+}
+
+function openSettingsModal() {
+  if (!dom.settingsModal) return;
+  if (settingsCloseTimer !== null) {
+    clearTimeout(settingsCloseTimer);
+    settingsCloseTimer = null;
+  }
+  syncSoundAndHapticsUI();
+  syncFxToggleUI();
+  dom.settingsModal.classList.remove('is-closing');
+  dom.settingsModal.hidden = false;
+}
+
+function closeSettingsModal() {
+  if (!dom.settingsModal || dom.settingsModal.hidden || dom.settingsModal.classList.contains('is-closing')) return;
+  dom.settingsModal.classList.add('is-closing');
+  settingsCloseTimer = setTimeout(() => {
+    settingsCloseTimer = null;
+    dom.settingsModal.hidden = true;
+    dom.settingsModal.classList.remove('is-closing');
+  }, 160);
+}
+
+function openVerdictModal() {
+  if (!dom.verdictModal || !state || state.phase !== 'finished') return;
+  if (verdictCloseTimer !== null) {
+    clearTimeout(verdictCloseTimer);
+    verdictCloseTimer = null;
+  }
+  verdictDismissedToBoard = false;
+  if (dom.btnShowResults) dom.btnShowResults.hidden = true;
+  dom.verdictModal.classList.remove('is-closing');
+  dom.verdictModal.hidden = false;
+}
+
+function closeVerdictModalToBoard() {
+  if (!dom.verdictModal) return;
+  verdictDismissedToBoard = true;
+  if (dom.btnShowResults && state && state.phase === 'finished') {
+    dom.btnShowResults.hidden = false;
+  }
+  if (dom.verdictModal.hidden || dom.verdictModal.classList.contains('is-closing')) return;
+  dom.verdictModal.classList.add('is-closing');
+  verdictCloseTimer = setTimeout(() => {
+    verdictCloseTimer = null;
+    dom.verdictModal.hidden = true;
+    dom.verdictModal.classList.remove('is-closing');
+  }, 160);
+}
+
+function hideVerdictModalImmediate() {
+  if (verdictCloseTimer !== null) {
+    clearTimeout(verdictCloseTimer);
+    verdictCloseTimer = null;
+  }
+  if (dom.verdictModal) {
+    dom.verdictModal.hidden = true;
+    dom.verdictModal.classList.remove('is-closing');
+  }
+  if (dom.btnShowResults) dom.btnShowResults.hidden = true;
+}
+
+function revealVerdictStars() {
+  clearStarRevealTimers();
+  const starCount = lastMatchReward ? lastMatchReward.ratingStars : 1;
+  const starEls = dom.verdictStars ? Array.from(dom.verdictStars.querySelectorAll('.v-star')) : [];
+  for (const sEl of starEls) sEl.classList.remove('is-earned', 'is-pop');
+  for (let i = 0; i < starCount; i++) {
+    const tId = setTimeout(() => {
+      const sEl = starEls[i];
+      if (sEl) {
+        sEl.classList.add('is-earned', 'is-pop');
+        const sr = sEl.getBoundingClientRect();
+        if (sr.width > 0) {
+          vfx.spawnBurst(sr.left + sr.width / 2, sr.top + sr.height / 2, {
+            color: '#FFE04A',
+            count: 9,
+            spread: 110,
+          });
+        }
+      }
+      audio.playStarReveal(i);
+    }, 180 + i * 210);
+    starRevealTimers.push(tId);
+  }
 }
 
 function syncToyboxStarsUI() {
@@ -765,13 +917,10 @@ function checkGoldenClaim(key, player) {
     popCounter(dom.toyboxStarsCount, { big: true });
     audio.playGoldenCollect();
     vfx.triggerHitstop(JUICE_CONFIG.hitstop.goldenMs);
-    vfx.addTrauma(JUICE_CONFIG.shake.goldenTrauma);
-    vfx.zoomPunch(0.022);
     mascotAnimator.setMood('happy', 900, '.mascot-p1');
     if (pt) {
       vfx.spawnRing(pt.x, pt.y, { color: '#FFF066', maxR: 72, lineWidth: 7, duration: 0.44 });
       vfx.spawnBurst(pt.x, pt.y, { color: '#FFE04A', count: JUICE_CONFIG.particles.goldenCount, spread: 210, rainbow: true });
-      vfx.spawnPopup(pt.x, pt.y - 16, `MYSTERY +${JUICE_CONFIG.goldenHex.bonusStars}⭐!`, { color: '#FFF275', size: 22 });
       if (dom.toyboxStarsCount) {
         spawnFlyingStar(pt.x, pt.y, dom.toyboxStarsCount, { color: '#FFE04A', icon: 'star', duration: 480 });
       }
@@ -793,7 +942,6 @@ function triggerPlacementJuice(key, player) {
   const pt = renderer.getHexClientPoint(key);
   const color = (PLAYER_COLORS[player] || PLAYER_COLORS[1]).spark;
   audio.playPlace(comboAudioStep++);
-  vfx.addTrauma(JUICE_CONFIG.shake.placeTrauma);
   if (pt) {
     mascotAnimator.lookAt(pt.x, pt.y);
     mascotAnimator.setMood('surprised', 260, `.mascot-p${player}`);
@@ -824,38 +972,27 @@ function triggerVictoryCelebration() {
   const originY = boardRect.top + boardRect.height * 0.44;
   const teamColor = (PLAYER_COLORS[state.winner] || PLAYER_COLORS[1]).confetti;
 
-  // Sequential 1-2-3 bouncing star reveal
+  // Hold on the final board for ~0.8s so the finish registers before opening verdict modal
   clearStarRevealTimers();
-  const starCount = lastMatchReward ? lastMatchReward.ratingStars : 1;
+  if (verdictDelayTimer !== null) {
+    clearTimeout(verdictDelayTimer);
+    verdictDelayTimer = null;
+  }
   const starEls = dom.verdictStars ? Array.from(dom.verdictStars.querySelectorAll('.v-star')) : [];
   for (const sEl of starEls) sEl.classList.remove('is-earned', 'is-pop');
-  for (let i = 0; i < starCount; i++) {
-    const tId = setTimeout(() => {
-      const sEl = starEls[i];
-      if (sEl) {
-        sEl.classList.add('is-earned', 'is-pop');
-        const sr = sEl.getBoundingClientRect();
-        if (sr.width > 0) {
-          vfx.spawnBurst(sr.left + sr.width / 2, sr.top + sr.height / 2, {
-            color: '#FFE04A',
-            count: 9,
-            spread: 110,
-          });
-        }
-      }
-      audio.playStarReveal(i);
-    }, 180 + i * 210);
-    starRevealTimers.push(tId);
-  }
+  verdictDelayTimer = setTimeout(() => {
+    verdictDelayTimer = null;
+    if (!state || state.phase !== 'finished' || verdictDismissedToBoard) return;
+    openVerdictModal();
+    revealVerdictStars();
+  }, 800);
 
   if (isPlayerVictory) {
-    vfx.addTrauma(JUICE_CONFIG.shake.victoryTrauma);
     mascotAnimator.setMood('happy', 3500, '.mascot-p1');
     spawnVictoryConfetti(originX, originY, teamColor);
     if (lastIsNewBest) {
       setTimeout(() => {
         vfx.spawnConfetti(originX, originY - 30, { count: JUICE_CONFIG.particles.newBestCount, rainbow: true });
-        vfx.spawnPopup(originX, originY - 24, 'NEW BEST!', { color: '#FFF066', size: 30, duration: 1.1 });
       }, 280);
     }
   } else {
@@ -925,6 +1062,14 @@ function getPlayerNames() {
   if (state.mode === 'ai-easy' || state.mode === 'ai-random') return { 1: 'You', 2: 'Easy Computer' };
   if (state.mode === 'ai-medium' || state.mode === 'ai-fast') return { 1: 'You', 2: 'Medium Computer' };
   return { 1: 'You', 2: 'Hard Computer' };
+}
+
+function getPlateNames() {
+  if (is3PMode()) return { 1: 'You', 2: 'Bot 1', 3: 'Bot 2' };
+  if (state.mode === 'local-2p') return { 1: 'P1', 2: 'P2' };
+  if (state.mode === 'ai-easy' || state.mode === 'ai-random') return { 1: 'You', 2: 'Easy Bot' };
+  if (state.mode === 'ai-medium' || state.mode === 'ai-fast') return { 1: 'You', 2: 'Med Bot' };
+  return { 1: 'You', 2: 'Hard Bot' };
 }
 
 function getActiveEloBucket() {
@@ -997,12 +1142,6 @@ function getScoreCaptionEl(player) {
   return dom.scoreCaptionP3;
 }
 
-function getScoreMeterEl(player) {
-  if (player === 1) return dom.scoreMeterP1;
-  if (player === 2) return dom.scoreMeterP2;
-  return dom.scoreMeterP3;
-}
-
 function getOrderEl(player) {
   if (player === 1) return dom.orderP1;
   if (player === 2) return dom.orderP2;
@@ -1026,6 +1165,10 @@ function clearTimers() {
   if (aiTimer !== null) {
     clearTimeout(aiTimer);
     aiTimer = null;
+  }
+  if (verdictDelayTimer !== null) {
+    clearTimeout(verdictDelayTimer);
+    verdictDelayTimer = null;
   }
   cancelScoreAnim(1);
   cancelScoreAnim(2);
@@ -1052,6 +1195,8 @@ function resetLiveScoreJuice() {
 function startNewGame() {
   clearTimers();
   clearStarRevealTimers();
+  hideVerdictModalImmediate();
+  verdictDismissedToBoard = false;
   speedController.reset();
   isPaused = false;
   isAIThinking = false;
@@ -1103,6 +1248,8 @@ function startReplay() {
 
   clearTimers();
   clearStarRevealTimers();
+  hideVerdictModalImmediate();
+  verdictDismissedToBoard = false;
   speedController.reset();
   isReplayMode = true;
   isPaused = false;
@@ -1391,11 +1538,10 @@ function runTickStep() {
       if (ev.merged) {
         audio.playMerge();
         vfx.triggerHitstop(JUICE_CONFIG.hitstop.mergeMs);
-        vfx.addTrauma(JUICE_CONFIG.shake.mergeTrauma);
         const mergePt = renderer.getHexClientPoint(ev.toKey);
         if (mergePt) {
-          vfx.spawnRing(mergePt.x, mergePt.y, { color: '#FFF066', maxR: 62, lineWidth: 6, duration: 0.36 });
-          vfx.spawnPopup(mergePt.x, mergePt.y - 10, 'MERGE!', { color: '#FFF275', size: 22 });
+          vfx.spawnRing(mergePt.x, mergePt.y, { color: '#FFF066', maxR: 52, lineWidth: 4, duration: 0.32 });
+          vfx.spawnPopup(mergePt.x, mergePt.y - 8, 'MERGE!', { color: '#FFF275', size: 13, duration: 0.62, vy: -42, tag: 'merge' });
         }
       }
       checkGoldenClaim(ev.toKey, ev.player);
@@ -1427,12 +1573,9 @@ function runTickStep() {
       audio.playClashWin(comboAudioStep++);
       if (isBig) {
         vfx.triggerHitstop(JUICE_CONFIG.hitstop.bigClashMs);
-        vfx.addTrauma(JUICE_CONFIG.shake.bigClashTrauma);
-        vfx.zoomPunch(JUICE_CONFIG.shake.zoomPunchScale);
         if (p === 1) mascotAnimator.setMood('happy', 650, '.mascot-p1');
       } else {
         vfx.triggerHitstop(JUICE_CONFIG.hitstop.clashMs);
-        vfx.addTrauma(JUICE_CONFIG.shake.clashTrauma);
       }
     }
 
@@ -1466,9 +1609,6 @@ function runTickStep() {
         if (isBig) {
           vfx.spawnRing(midX, midY, { color: (PLAYER_COLORS[p] || PLAYER_COLORS[1]).clash, maxR: 58, lineWidth: 5, duration: 0.34 });
           vfx.spawnBurst(midX, midY, { color: (PLAYER_COLORS[p] || PLAYER_COLORS[1]).spark, count: 10, spread: 165, speedLines: true });
-          const callouts = JUICE_CONFIG.combo.callouts;
-          const callout = callouts[Math.min(callouts.length - 1, Math.floor((scoringStreak[p] || 3) - 3))];
-          vfx.spawnPopup(midX, midY - 12, p === 1 ? callout : `x${gain}!`, { color: '#FFF275', size: 22 });
         }
       }
     }
@@ -1568,9 +1708,10 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
     dom.flankP3.hidden = !is3P;
   }
 
-  dom.labelP1.textContent = names[1];
-  dom.labelP2.textContent = names[2];
-  if (is3P && dom.labelP3) dom.labelP3.textContent = names[3];
+  const plateNames = getPlateNames();
+  dom.labelP1.textContent = plateNames[1];
+  dom.labelP2.textContent = plateNames[2];
+  if (is3P && dom.labelP3) dom.labelP3.textContent = plateNames[3];
 
   animateScoreTo(dom.scoreP1, 1, state.scores[1], { big: Boolean(bigScorePlayers?.has(1)) });
   animateScoreTo(dom.scoreP2, 2, state.scores[2], { big: Boolean(bigScorePlayers?.has(2)) });
@@ -1605,6 +1746,10 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
   const isPrep = state.phase === 'prep';
   const isFighting = state.phase === 'fighting';
   const isFinished = state.phase === 'finished';
+
+  if (dom.pipsP1) dom.pipsP1.hidden = !isPrep;
+  if (dom.pipsP2) dom.pipsP2.hidden = !isPrep;
+  if (dom.pipsP3) dom.pipsP3.hidden = !isPrep || !is3P;
 
   // Starting turn-order badges (shown cleanly during Prep)
   const turnOrder = Array.isArray(state.turnOrder) && state.turnOrder.length === numPlayers
@@ -1671,7 +1816,6 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
     const crown = getCrownEl(p);
     const wrap = getScoreWrapEl(p);
     const caption = getScoreCaptionEl(p);
-    const meter = getScoreMeterEl(p);
     const sc = state.scores[p] || 0;
     const isLeading = (isFighting || isFinished) && uniqueLeader === p;
 
@@ -1682,9 +1826,9 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
     if (caption) {
       caption.classList.remove('is-lead', 'is-behind', 'is-tied');
       if (isPrep || totalScore === 0) {
-        caption.textContent = 'POINTS';
+        caption.textContent = 'PTS';
       } else if (uniqueLeader === p) {
-        caption.textContent = `+${leadGap} LEAD`;
+        caption.textContent = `+${leadGap}`;
         caption.classList.add('is-lead');
       } else if (sc === maxScore) {
         caption.textContent = 'TIED';
@@ -1693,13 +1837,6 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
         caption.textContent = `-${maxScore - sc}`;
         caption.classList.add('is-behind');
       }
-    }
-
-    if (meter) {
-      const pct = (isFighting || isFinished) && totalScore > 0
-        ? (sc > 0 ? Math.max(4, (sc / totalScore) * 100) : 0)
-        : 0;
-      meter.style.width = `${pct.toFixed(1)}%`;
     }
   }
 
@@ -1833,22 +1970,26 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
     dom.verdictElo.removeAttribute('title');
   }
 
-  for (const btn of dom.speedButtons) {
-    btn.classList.toggle('is-selected', btn.dataset.speed === speed);
-  }
+  syncSpeedCycleUI();
+  syncTitleModeLabel();
 
-  dom.railPrep.hidden = !isPrep;
-  dom.railFight.hidden = !isFighting;
+  if (dom.btnRules) dom.btnRules.hidden = !isPrep;
+  if (dom.btnNewGame) dom.btnNewGame.hidden = !isPrep;
+  if (dom.railPrep) dom.railPrep.hidden = !isPrep;
+  if (dom.fightTransport) dom.fightTransport.hidden = !isFighting;
+  if (dom.finishedDock) dom.finishedDock.hidden = !isFinished;
+  if (dom.btnShowResults) dom.btnShowResults.hidden = !(isFinished && verdictDismissedToBoard);
+
   if (dom.fightDockStatus) dom.fightDockStatus.hidden = !isFighting;
   if (dom.fightDockEyebrow) {
     dom.fightDockEyebrow.textContent = isReplayMode ? 'Replay' : 'Clash';
     dom.fightDockEyebrow.classList.toggle('rail-eyebrow-replay', isReplayMode);
     dom.fightDockEyebrow.classList.toggle('rail-eyebrow-battle', !isReplayMode);
   }
-  dom.railVerdict.hidden = !isFinished;
   if (dom.btnReplay) dom.btnReplay.hidden = !(isFinished && lastMatchRecording);
+  if (dom.btnVerdictReplay) dom.btnVerdictReplay.hidden = !(isFinished && lastMatchRecording);
   if (dom.btnShare) dom.btnShare.hidden = !isFinished;
-  dom.btnPlayAgain.hidden = !isFinished;
+  if (dom.btnPlayAgain) dom.btnPlayAgain.hidden = !isFinished;
 
   if (isFinished) {
     if (dom.verdictNewBest) dom.verdictNewBest.hidden = !(lastIsNewBest && !isReplayMode);
@@ -1878,17 +2019,44 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
     dom.btnPlayPause.setAttribute('aria-label', isPaused ? 'Resume auto-fight' : 'Pause auto-fight');
   } else {
     dom.verdictSwatch.className = 'verdict-swatch';
+    const isLocal2P = state.mode === 'local-2p';
     if (state.winner === 1) {
       dom.verdictSwatch.classList.add('is-p1');
-      dom.verdictTitle.textContent = state.mode === 'local-2p' ? 'P1 WINS!' : 'YOU WIN!';
+      dom.verdictTitle.textContent = isLocal2P ? 'P1 WINS!' : 'YOU WIN!';
     } else if (state.winner === 2) {
       dom.verdictSwatch.classList.add('is-p2');
-      dom.verdictTitle.textContent = `${names[2].toUpperCase()} WINS!`;
+      dom.verdictTitle.textContent = isLocal2P ? 'P2 WINS!' : 'DEFEAT';
     } else if (state.winner === 3 && is3P) {
       dom.verdictSwatch.classList.add('is-p3');
-      dom.verdictTitle.textContent = `${names[3].toUpperCase()} WINS!`;
+      dom.verdictTitle.textContent = 'DEFEAT';
     } else {
       dom.verdictTitle.textContent = 'DRAW!';
+    }
+    if (dom.verdictSubtitle) {
+      if (state.winner === 0) {
+        dom.verdictSubtitle.textContent = `Even match · ${state.totalCells} Hex`;
+      } else if (!isLocal2P && state.winner >= 2) {
+        dom.verdictSubtitle.textContent = `${names[state.winner]} won · ${state.totalCells} Hex`;
+      } else if (isLocal2P) {
+        dom.verdictSubtitle.textContent = `Local 2P · ${state.totalCells} Hex`;
+      } else {
+        dom.verdictSubtitle.textContent = `vs ${names[2]}${is3P ? ' & ' + names[3] : ''} · ${state.totalCells} Hex`;
+      }
+    }
+    if (dom.verdictScores) {
+      dom.verdictScores.innerHTML = '';
+      for (let p = 1; p <= numPlayers; p++) {
+        const chip = document.createElement('div');
+        chip.className = `verdict-score-chip is-p${p}${state.winner === p ? ' is-winner' : ''}`;
+        const label = document.createElement('span');
+        label.className = 'vsc-name';
+        label.textContent = getShortLeaderLabel(p);
+        const val = document.createElement('strong');
+        val.className = 'vsc-val text-stroke';
+        val.textContent = String(state.scores[p] || 0);
+        chip.append(label, val);
+        dom.verdictScores.appendChild(chip);
+      }
     }
     const tiesStr = is3P
       ? `${state.stats.tieWins[1]}/${state.stats.tieWins[2]}/${state.stats.tieWins[3]}`
@@ -1943,9 +2111,13 @@ function syncFxToggleUI() {
     dom.btnFxToggle.classList.toggle('is-on', animationsEnabled);
     dom.btnFxToggle.classList.toggle('is-off', !animationsEnabled);
     dom.btnFxToggle.setAttribute('aria-pressed', String(animationsEnabled));
+    dom.btnFxToggle.title = animationsEnabled ? 'Board FX ON' : 'Board FX OFF';
   }
-  if (dom.fxToggleLabel) {
-    dom.fxToggleLabel.textContent = animationsEnabled ? 'FX ON' : 'FX OFF';
+  if (dom.fxIconOn) dom.fxIconOn.hidden = !animationsEnabled;
+  if (dom.fxIconOff) dom.fxIconOff.hidden = animationsEnabled;
+  if (dom.btnSettingsFx) {
+    dom.btnSettingsFx.textContent = animationsEnabled ? '✨ FX ON' : '✨ FX OFF';
+    dom.btnSettingsFx.setAttribute('aria-pressed', String(animationsEnabled));
   }
 }
 
@@ -2196,7 +2368,16 @@ function dismissTitleOverlay() {
   }
 }
 
-// Kid-forgiving magnetic pointer hit-test on #hex-board (catches slight edge misses on mobile)
+function toggleFx() {
+  animationsEnabled = !animationsEnabled;
+  if (!animationsEnabled) {
+    renderer.clearFX();
+  }
+  persistCurrentPrefs();
+  syncFxToggleUI();
+}
+
+// Kid-forgiving magnetic pointer hit-test & hover/drag aim preview on #hex-board
 if (dom.hexBoard) {
   dom.hexBoard.addEventListener('pointerdown', (e) => {
     if (!titleDismissed) return;
@@ -2213,10 +2394,34 @@ if (dom.hexBoard) {
       handleHexClick(nearestKey);
     }
   });
+  dom.hexBoard.addEventListener('pointermove', (e) => {
+    if (
+      titleDismissed &&
+      state &&
+      state.phase === 'prep' &&
+      !isAIThinking &&
+      !isComputerPlayer(state.currentPlayer)
+    ) {
+      const nearestKey = renderer.findNearestLegalHex(
+        e.clientX,
+        e.clientY,
+        state,
+        JUICE_CONFIG.controls.magnetSnapRadiusFactor
+      );
+      renderer.setAimedHex(nearestKey);
+    } else {
+      renderer.setAimedHex(null);
+    }
+  });
+  const clearAim = () => renderer.setAimedHex(null);
+  dom.hexBoard.addEventListener('pointerleave', clearAim);
+  dom.hexBoard.addEventListener('pointerup', clearAim);
+  dom.hexBoard.addEventListener('pointercancel', clearAim);
 }
 
 // Event bindings
 if (dom.btnTitlePlay) dom.btnTitlePlay.addEventListener('click', dismissTitleOverlay);
+if (dom.btnTitleMode) dom.btnTitleMode.addEventListener('click', openSettingsModal);
 if (dom.btnSoundToggle) dom.btnSoundToggle.addEventListener('click', toggleSound);
 if (dom.btnWardrobeSound) dom.btnWardrobeSound.addEventListener('click', toggleSound);
 if (dom.btnWardrobeHaptics) dom.btnWardrobeHaptics.addEventListener('click', toggleHaptics);
@@ -2233,6 +2438,49 @@ for (const tab of dom.wardrobeTabs) {
     renderWardrobeModal();
   });
 }
+
+if (dom.btnSettings) dom.btnSettings.addEventListener('click', openSettingsModal);
+if (dom.btnCloseSettings) dom.btnCloseSettings.addEventListener('click', closeSettingsModal);
+if (dom.settingsModal) {
+  dom.settingsModal.addEventListener('click', (e) => {
+    if (e.target === dom.settingsModal) closeSettingsModal();
+  });
+}
+if (dom.btnSettingsSound) dom.btnSettingsSound.addEventListener('click', toggleSound);
+if (dom.btnSettingsHaptics) dom.btnSettingsHaptics.addEventListener('click', toggleHaptics);
+if (dom.btnSettingsFx) dom.btnSettingsFx.addEventListener('click', toggleFx);
+if (dom.btnSettingsRules) {
+  dom.btnSettingsRules.addEventListener('click', () => {
+    closeSettingsModal();
+    openRulesModal();
+  });
+}
+if (dom.btnSettingsNew) {
+  dom.btnSettingsNew.addEventListener('click', () => {
+    closeSettingsModal();
+    startNewGame();
+  });
+}
+
+if (dom.btnViewBoard) dom.btnViewBoard.addEventListener('click', closeVerdictModalToBoard);
+if (dom.verdictModal) {
+  dom.verdictModal.addEventListener('click', (e) => {
+    if (e.target === dom.verdictModal) closeVerdictModalToBoard();
+  });
+}
+if (dom.btnShowResults) {
+  dom.btnShowResults.addEventListener('click', () => {
+    openVerdictModal();
+    const starCount = lastMatchReward ? lastMatchReward.ratingStars : 1;
+    const stars = dom.verdictStars ? Array.from(dom.verdictStars.querySelectorAll('.v-star')) : [];
+    if (stars.filter((s) => s.classList.contains('is-earned')).length < starCount) {
+      revealVerdictStars();
+    }
+  });
+}
+if (dom.btnVerdictReplay) dom.btnVerdictReplay.addEventListener('click', startReplay);
+if (dom.btnVerdictPlayAgain) dom.btnVerdictPlayAgain.addEventListener('click', startNewGame);
+if (dom.btnVerdictShare) dom.btnVerdictShare.addEventListener('click', openShareModal);
 
 if (dom.btnShare) dom.btnShare.addEventListener('click', openShareModal);
 if (dom.btnCloseShare) dom.btnCloseShare.addEventListener('click', closeShareModal);
@@ -2272,16 +2520,7 @@ if (dom.btnShareCopy) {
 dom.btnNewGame.addEventListener('click', startNewGame);
 dom.btnPlayAgain.addEventListener('click', startNewGame);
 if (dom.btnReplay) dom.btnReplay.addEventListener('click', startReplay);
-if (dom.btnFxToggle) {
-  dom.btnFxToggle.addEventListener('click', () => {
-    animationsEnabled = !animationsEnabled;
-    if (!animationsEnabled) {
-      renderer.clearFX();
-    }
-    persistCurrentPrefs();
-    syncFxToggleUI();
-  });
-}
+if (dom.btnFxToggle) dom.btnFxToggle.addEventListener('click', toggleFx);
 dom.selectMode.addEventListener('change', () => {
   persistCurrentPrefs();
   startNewGame();
@@ -2293,19 +2532,7 @@ dom.selectSize.addEventListener('change', () => {
 
 dom.btnPlayPause.addEventListener('click', togglePause);
 dom.btnSkip.addEventListener('click', handleSkipToEnd);
-
-for (const btn of dom.speedButtons) {
-  btn.addEventListener('click', () => {
-    speed = normalizeSpeedMode(btn.dataset.speed) ?? DEFAULT_PREFS.speed;
-    speedController.setMode(speed);
-    persistCurrentPrefs();
-    if (speed === 'fast') handleAchievementEvent('use_speed_fast');
-    syncUI();
-    if (state && state.phase === 'fighting' && !isPaused) {
-      scheduleNextTick();
-    }
-  });
-}
+if (dom.btnSpeedCycle) dom.btnSpeedCycle.addEventListener('click', cycleSpeed);
 
 dom.btnRules.addEventListener('click', openRulesModal);
 dom.btnCloseRules.addEventListener('click', closeRulesModal);
@@ -2342,23 +2569,32 @@ document.addEventListener('visibilitychange', () => {
 
 window.addEventListener('keydown', (e) => {
   if (e.target instanceof HTMLSelectElement || e.target instanceof HTMLInputElement) return;
-  if (!titleDismissed && (e.code === 'Space' || e.key === 'Enter')) {
+  if (!titleDismissed && dom.settingsModal?.hidden !== false && (e.code === 'Space' || e.key === 'Enter')) {
     e.preventDefault();
     dismissTitleOverlay();
     return;
   }
   if (e.key === 'Escape') {
+    if (dom.shareModal && !dom.shareModal.hidden) {
+      closeShareModal();
+      return;
+    }
     closeRulesModal();
     closeAchievementsModal();
     closeWardrobeModal();
-    closeShareModal();
+    closeSettingsModal();
+    if (dom.verdictModal && !dom.verdictModal.hidden) {
+      closeVerdictModalToBoard();
+    }
     return;
   }
   const modalOpen =
     !dom.rulesModal.hidden ||
     (dom.achModal && !dom.achModal.hidden) ||
     (dom.wardrobeModal && !dom.wardrobeModal.hidden) ||
-    (dom.shareModal && !dom.shareModal.hidden);
+    (dom.shareModal && !dom.shareModal.hidden) ||
+    (dom.settingsModal && !dom.settingsModal.hidden) ||
+    (dom.verdictModal && !dom.verdictModal.hidden);
   if (e.code === 'Space' && state && state.phase === 'fighting' && !modalOpen) {
     e.preventDefault();
     togglePause();
@@ -2375,6 +2611,8 @@ applyActiveThemeAndCosmetic();
 syncSoundAndHapticsUI();
 syncToyboxStarsUI();
 syncFxToggleUI();
+syncSpeedCycleUI();
+syncTitleModeLabel();
 syncAchievementHeader();
 if (dom.rulesBadge && hasSeenRules()) {
   dom.rulesBadge.hidden = true;
