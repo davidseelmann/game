@@ -177,57 +177,140 @@ export function hasAffordableUnlock(store) {
 }
 
 /**
- * Computes joyful 1-2-3 match rating stars plus currency stars earned.
- * Always awards at least 1 star for finishing so kids feel rewarded for trying.
+ * Computes visual 1-3 match rating stars (on wins only) plus currency stars earned.
+ * A star is earned strictly for each win (1 star per win, 0 on loss or draw).
  */
 export function computeMatchStars({
   winner = 0,
   mode = 'ai-easy',
   myScore = 0,
   maxOppScore = 0,
-  goldenClaimed = 0,
 } = {}) {
   const isLocal2P = mode === 'local-2p';
   const won = isLocal2P ? winner === 1 || winner === 2 : winner === 1;
-  const draw = winner === 0;
   const margin = myScore - maxOppScore;
 
-  let ratingStars = 1;
-  if (won && margin >= 10) {
-    ratingStars = 3;
-  } else if (won) {
-    ratingStars = 2;
-  } else if (draw) {
-    ratingStars = 2;
-  } else if (myScore >= Math.max(10, Math.floor(maxOppScore * 0.72))) {
-    ratingStars = 2;
-  }
-
-  const winBonus = won ? 3 : draw ? 2 : 1;
-  const goldenBonus = Math.max(0, Math.floor(goldenClaimed)) * JUICE_CONFIG.goldenHex.bonusStars;
-  const totalEarned = ratingStars + winBonus + goldenBonus;
+  const ratingStars = won ? (margin >= 25 ? 3 : margin >= 10 ? 2 : 1) : 0;
+  const winBonus = won ? 1 : 0;
+  const totalEarned = won ? 1 : 0;
 
   return {
     ratingStars,
     winBonus,
-    goldenBonus,
     totalEarned,
   };
 }
 
 function buildAccessoryMarkup(cosmeticId) {
   switch (cosmeticId) {
+    case 'bow':
+      return `<g class="mascot-acc mascot-acc-bow">
+        <path d="M30 10C24 2 15 3 16 11C17 17 25 14 30 10Z" fill="#FF5E9C" stroke="#161214" stroke-width="2.4" stroke-linejoin="round"/>
+        <path d="M30 10C36 2 45 3 44 11C43 17 35 14 30 10Z" fill="#FF5E9C" stroke="#161214" stroke-width="2.4" stroke-linejoin="round"/>
+        <circle cx="30" cy="10" r="3.4" fill="#FFE052" stroke="#161214" stroke-width="2.2"/>
+        <circle cx="21" cy="7.5" r="1.4" fill="#FFF0F6" opacity="0.8"/>
+      </g>`;
+    case 'beanie':
+      return `<g class="mascot-acc mascot-acc-beanie">
+        <circle cx="30" cy="2.6" r="3.6" fill="#FFE052" stroke="#161214" stroke-width="2.2"/>
+        <path d="M14 16C14 6.5 46 6.5 46 16Z" fill="#2AD0F5" stroke="#161214" stroke-width="2.6" stroke-linejoin="round"/>
+        <rect x="13" y="13.5" width="34" height="5.2" rx="2.6" fill="#1282B8" stroke="#161214" stroke-width="2.4"/>
+        <line x1="20" y1="13.5" x2="20" y2="18.5" stroke="#7AEBFF" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="27" y1="13.5" x2="27" y2="18.5" stroke="#7AEBFF" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="34" y1="13.5" x2="34" y2="18.5" stroke="#7AEBFF" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="41" y1="13.5" x2="41" y2="18.5" stroke="#7AEBFF" stroke-width="1.4" stroke-linecap="round"/>
+      </g>`;
     case 'crown':
       return `<g class="mascot-acc mascot-acc-crown">
         <path d="M16 12L19 3L25 8L30 1L35 8L41 3L44 12Z" fill="#FFD43B" stroke="#161214" stroke-width="2.6" stroke-linejoin="round"/>
         <rect x="16" y="10.5" width="28" height="4" rx="1.6" fill="#E58E00" stroke="#161214" stroke-width="2"/>
         <circle cx="30" cy="12.5" r="1.6" fill="#FFFDF0"/>
       </g>`;
+    case 'cat':
+      return `<g class="mascot-acc mascot-acc-cat">
+        <path d="M13 18L15 5L26 12Z" fill="#FF9E42" stroke="#161214" stroke-width="2.6" stroke-linejoin="round"/>
+        <path d="M16 15L17 8.5L22.5 12.2Z" fill="#FFB8C9"/>
+        <path d="M47 18L45 5L34 12Z" fill="#FF9E42" stroke="#161214" stroke-width="2.6" stroke-linejoin="round"/>
+        <path d="M44 15L43 8.5L37.5 12.2Z" fill="#FFB8C9"/>
+      </g>`;
+    case 'bunny':
+      return `<g class="mascot-acc mascot-acc-bunny">
+        <ellipse cx="21" cy="8.5" rx="4.6" ry="8.5" transform="rotate(-12 21 8.5)" fill="#FFFFFF" stroke="#161214" stroke-width="2.5"/>
+        <ellipse cx="21.4" cy="9" rx="2.1" ry="5.2" transform="rotate(-12 21.4 9)" fill="#FFA8C4"/>
+        <ellipse cx="39" cy="8.5" rx="4.6" ry="8.5" transform="rotate(12 39 8.5)" fill="#FFFFFF" stroke="#161214" stroke-width="2.5"/>
+        <ellipse cx="38.6" cy="9" rx="2.1" ry="5.2" transform="rotate(12 38.6 9)" fill="#FFA8C4"/>
+      </g>`;
+    case 'flower':
+      return `<g class="mascot-acc mascot-acc-flower">
+        <path d="M13 15Q30 10 47 15" stroke="#36C95B" stroke-width="3.4" stroke-linecap="round" fill="none"/>
+        <g transform="translate(19 11.5)">
+          <circle cx="0" cy="-3.2" r="2.2" fill="#FFFFFF" stroke="#161214" stroke-width="1.3"/>
+          <circle cx="3" cy="-1" r="2.2" fill="#FFFFFF" stroke="#161214" stroke-width="1.3"/>
+          <circle cx="1.9" cy="2.6" r="2.2" fill="#FFFFFF" stroke="#161214" stroke-width="1.3"/>
+          <circle cx="-1.9" cy="2.6" r="2.2" fill="#FFFFFF" stroke="#161214" stroke-width="1.3"/>
+          <circle cx="-3" cy="-1" r="2.2" fill="#FFFFFF" stroke="#161214" stroke-width="1.3"/>
+          <circle cx="0" cy="0" r="2.2" fill="#FFD43B"/>
+        </g>
+        <g transform="translate(30 9.5)">
+          <circle cx="0" cy="-3.4" r="2.3" fill="#FFB0D4" stroke="#161214" stroke-width="1.3"/>
+          <circle cx="3.2" cy="-1" r="2.3" fill="#FFB0D4" stroke="#161214" stroke-width="1.3"/>
+          <circle cx="2" cy="2.7" r="2.3" fill="#FFB0D4" stroke="#161214" stroke-width="1.3"/>
+          <circle cx="-2" cy="2.7" r="2.3" fill="#FFB0D4" stroke="#161214" stroke-width="1.3"/>
+          <circle cx="-3.2" cy="-1" r="2.3" fill="#FFB0D4" stroke="#161214" stroke-width="1.3"/>
+          <circle cx="0" cy="0" r="2.3" fill="#FFE052"/>
+        </g>
+        <g transform="translate(41 11.5)">
+          <circle cx="0" cy="-3.2" r="2.2" fill="#FFFFFF" stroke="#161214" stroke-width="1.3"/>
+          <circle cx="3" cy="-1" r="2.2" fill="#FFFFFF" stroke="#161214" stroke-width="1.3"/>
+          <circle cx="1.9" cy="2.6" r="2.2" fill="#FFFFFF" stroke="#161214" stroke-width="1.3"/>
+          <circle cx="-1.9" cy="2.6" r="2.2" fill="#FFFFFF" stroke="#161214" stroke-width="1.3"/>
+          <circle cx="-3" cy="-1" r="2.2" fill="#FFFFFF" stroke="#161214" stroke-width="1.3"/>
+          <circle cx="0" cy="0" r="2.2" fill="#FFD43B"/>
+        </g>
+      </g>`;
     case 'party':
       return `<g class="mascot-acc mascot-acc-party">
         <path d="M20 13L30 0L40 13Z" fill="#FF5E9C" stroke="#161214" stroke-width="2.5" stroke-linejoin="round"/>
         <path d="M24 8L36 8" stroke="#FFF066" stroke-width="2.6" stroke-linecap="round"/>
         <circle cx="30" cy="1.8" r="3.4" fill="#FFF066" stroke="#161214" stroke-width="2"/>
+      </g>`;
+    case 'chef':
+      return `<g class="mascot-acc mascot-acc-chef">
+        <circle cx="20" cy="7.5" r="6" fill="#FFFFFF" stroke="#161214" stroke-width="2.4"/>
+        <circle cx="30" cy="5.5" r="6.8" fill="#FFFFFF" stroke="#161214" stroke-width="2.4"/>
+        <circle cx="40" cy="7.5" r="6" fill="#FFFFFF" stroke="#161214" stroke-width="2.4"/>
+        <rect x="17" y="9" width="26" height="8" rx="2.5" fill="#F2F6FF" stroke="#161214" stroke-width="2.4"/>
+        <rect x="17" y="13.5" width="26" height="3.2" fill="#D4E2FF"/>
+      </g>`;
+    case 'pirate':
+      return `<g class="mascot-acc mascot-acc-pirate">
+        <path d="M10 15C14 14 18 3 30 3C42 3 46 14 50 15C41 18.5 19 18.5 10 15Z" fill="#232938" stroke="#161214" stroke-width="2.6" stroke-linejoin="round"/>
+        <path d="M12 14.5C22 12 38 12 48 14.5" stroke="#FFD43B" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+        <circle cx="30" cy="9.5" r="3.2" fill="#FFFFFF" stroke="#161214" stroke-width="1.4"/>
+        <line x1="27.2" y1="11.5" x2="32.8" y2="7.5" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"/>
+        <line x1="27.2" y1="7.5" x2="32.8" y2="11.5" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"/>
+      </g>`;
+    case 'viking':
+      return `<g class="mascot-acc mascot-acc-viking">
+        <path d="M16 12C9 9 8 2 14 1C15 5 17 7.5 21 8.5Z" fill="#FFF8E0" stroke="#161214" stroke-width="2.3" stroke-linejoin="round"/>
+        <path d="M44 12C51 9 52 2 46 1C45 5 43 7.5 39 8.5Z" fill="#FFF8E0" stroke="#161214" stroke-width="2.3" stroke-linejoin="round"/>
+        <path d="M15 15.5C15 5.5 45 5.5 45 15.5Z" fill="#9BB0CC" stroke="#161214" stroke-width="2.6" stroke-linejoin="round"/>
+        <rect x="14" y="13" width="32" height="4.8" rx="2.2" fill="#FFD43B" stroke="#161214" stroke-width="2.2"/>
+        <rect x="28" y="6.8" width="4" height="10.5" fill="#FFD43B" stroke="#161214" stroke-width="1.6"/>
+      </g>`;
+    case 'wizard':
+      return `<g class="mascot-acc mascot-acc-wizard">
+        <ellipse cx="30" cy="14" rx="19" ry="4.4" fill="#5D30C9" stroke="#161214" stroke-width="2.6"/>
+        <path d="M19 14L28 0.8L41 14Z" fill="#7842F5" stroke="#161214" stroke-width="2.5" stroke-linejoin="round"/>
+        <circle cx="29.5" cy="9" r="1.9" fill="#FFE866"/>
+        <circle cx="34.5" cy="11.5" r="1.2" fill="#FFF6B8"/>
+        <circle cx="24" cy="12" r="1.1" fill="#FFF6B8"/>
+      </g>`;
+    case 'dino':
+      return `<g class="mascot-acc mascot-acc-dino">
+        <path d="M16 14L19 5.5L25 12Z" fill="#3BE06C" stroke="#161214" stroke-width="2.4" stroke-linejoin="round"/>
+        <path d="M24 11L30 1.5L36 11Z" fill="#59F580" stroke="#161214" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M35 12L41 5.5L44 14Z" fill="#3BE06C" stroke="#161214" stroke-width="2.4" stroke-linejoin="round"/>
       </g>`;
     case 'halo':
       return `<g class="mascot-acc mascot-acc-halo">
@@ -245,6 +328,33 @@ function buildAccessoryMarkup(cosmeticId) {
   }
 }
 
+function buildFaceOverlayMarkup(cosmeticId) {
+  if (cosmeticId === 'shades') {
+    return `<g class="mascot-acc mascot-acc-shades mascot-shades">
+      <polygon points="15,24 27,24 25.5,33 17,33" fill="#182033" stroke="#161214" stroke-width="2.2" stroke-linejoin="round"/>
+      <polygon points="33,24 45,24 43,33 34.5,33" fill="#182033" stroke="#161214" stroke-width="2.2" stroke-linejoin="round"/>
+      <line x1="27" y1="27" x2="33" y2="27" stroke="#161214" stroke-width="2.8"/>
+      <path d="M17.5 25.8L21 25.8L18.5 31" stroke="#FFF066" stroke-width="1.6" stroke-linecap="round"/>
+      <path d="M35.5 25.8L39 25.8L36.5 31" stroke="#FFF066" stroke-width="1.6" stroke-linecap="round"/>
+    </g>`;
+  }
+  if (cosmeticId === 'ninja') {
+    return `<g class="mascot-acc mascot-acc-ninja mascot-band">
+      <path d="M46 18L55 15L53 20.5L56 23L46 21Z" fill="#D92338" stroke="#161214" stroke-width="2.1" stroke-linejoin="round"/>
+      <rect x="11" y="16" width="38" height="6.2" rx="2.8" fill="#E62E43" stroke="#161214" stroke-width="2.2"/>
+      <rect x="23.5" y="16.4" width="13" height="5.4" rx="1.6" fill="#C4D4EB" stroke="#161214" stroke-width="1.8"/>
+    </g>`;
+  }
+  if (cosmeticId === 'astro') {
+    return `<g class="mascot-acc mascot-acc-astro mascot-visor">
+      <rect x="13.5" y="21.5" width="33" height="15.5" rx="7.5" fill="#29D8FF" fill-opacity="0.34" stroke="#161214" stroke-width="2.5"/>
+      <path d="M18.5 25.2C22 23.2 27.5 23.2 31 24.6" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" opacity="0.82"/>
+      <circle cx="40.5" cy="31.5" r="1.8" fill="#FFFFFF" opacity="0.72"/>
+    </g>`;
+  }
+  return '';
+}
+
 /**
  * Generates a glossy, expressive toy shield mascot SVG with blinking/tracking eyes.
  */
@@ -256,15 +366,7 @@ export function buildMascotSVG(player = 1, { cosmeticId = 'none', theme = null, 
   const bodyHi = pPalette.grad[0];
   const showCosmetic = player === 1 ? cosmeticId : 'none';
   const accMarkup = buildAccessoryMarkup(showCosmetic);
-  const shadesMarkup = showCosmetic === 'shades'
-    ? `<g class="mascot-shades">
-        <polygon points="15,24 27,24 25.5,33 17,33" fill="#182033" stroke="#161214" stroke-width="2.2" stroke-linejoin="round"/>
-        <polygon points="33,24 45,24 43,33 34.5,33" fill="#182033" stroke="#161214" stroke-width="2.2" stroke-linejoin="round"/>
-        <line x1="27" y1="27" x2="33" y2="27" stroke="#161214" stroke-width="2.8"/>
-        <path d="M17.5 25.8L21 25.8L18.5 31" stroke="#FFF066" stroke-width="1.6" stroke-linecap="round"/>
-        <path d="M35.5 25.8L39 25.8L36.5 31" stroke="#FFF066" stroke-width="1.6" stroke-linecap="round"/>
-      </g>`
-    : '';
+  const faceOverlayMarkup = buildFaceOverlayMarkup(showCosmetic);
 
   const blushColor = player === 1 ? '#FFBAC4' : player === 2 ? '#A6F9FF' : '#C8FFAA';
   const browStroke = player === 2 ? '#053B5E' : player === 3 ? '#074518' : '#6B100A';
@@ -302,7 +404,7 @@ export function buildMascotSVG(player = 1, { cosmeticId = 'none', theme = null, 
         <path d="M18 31C19.6 26.2 25.4 26.2 27 31" stroke="#161214" stroke-width="3" stroke-linecap="round"/>
         <path d="M33 31C34.6 26.2 40.4 26.2 42 31" stroke="#161214" stroke-width="3" stroke-linecap="round"/>
       </g>
-      ${shadesMarkup}
+      ${faceOverlayMarkup}
       <!-- Subtle joyful brow accents -->
       <path d="M18.2 22.8Q22.5 21 26.4 22.5" stroke="${browStroke}" stroke-width="1.6" stroke-linecap="round" opacity="0.45"/>
       <path d="M33.6 22.5Q37.5 21 41.8 22.8" stroke="${browStroke}" stroke-width="1.6" stroke-linecap="round" opacity="0.45"/>

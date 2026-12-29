@@ -340,8 +340,6 @@ let currentLeader = null;
 let scoringStreak = { 1: 0, 2: 0, 3: 0 };
 let lastOrbTimeByPlayer = { 1: 0, 2: 0, 3: 0 };
 let lastFloaterTimeByPlayer = { 1: 0, 2: 0, 3: 0 };
-let goldenHexKeys = new Set();
-let goldenClaimedCount = 0;
 let lastMatchReward = null;
 let lastIsNewBest = false;
 let comboAudioStep = 0;
@@ -855,7 +853,7 @@ function hideVerdictModalImmediate() {
 
 function revealVerdictStars() {
   clearStarRevealTimers();
-  const starCount = lastMatchReward ? lastMatchReward.ratingStars : 1;
+  const starCount = lastMatchReward ? lastMatchReward.ratingStars : 0;
   const starEls = dom.verdictStars ? Array.from(dom.verdictStars.querySelectorAll('.v-star')) : [];
   for (const sEl of starEls) sEl.classList.remove('is-earned', 'is-pop');
   for (let i = 0; i < starCount; i++) {
@@ -885,52 +883,6 @@ function syncToyboxStarsUI() {
   if (dom.wardrobeBestValue) dom.wardrobeBestValue.textContent = String(toyboxStore.bestScore || 0);
 }
 
-function pickGoldenHexKeys(gameState) {
-  const target = JUICE_CONFIG.goldenHex.countByPreset[gameState.preset] || 3;
-  const chosen = new Set();
-  const candidates = gameState.coords.filter((c) => !(c.q === 0 && c.r === 0));
-  const pool = candidates.slice();
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    const tmp = pool[i];
-    pool[i] = pool[j];
-    pool[j] = tmp;
-  }
-  for (const c of pool) {
-    if (chosen.size >= target) break;
-    const tooClose = Array.from(chosen).some((k) => hexDistance(c, parseKey(k)) < 2);
-    if (!tooClose) chosen.add(c.key);
-  }
-  return chosen;
-}
-
-function checkGoldenClaim(key, player) {
-  if (!goldenHexKeys.has(key)) return false;
-  goldenHexKeys.delete(key);
-  renderer.renderGoldenHexes(goldenHexKeys);
-  const pt = renderer.getHexClientPoint(key);
-  if (player === 1 && !isReplayMode) {
-    goldenClaimedCount += 1;
-    addStars(toyboxStore, JUICE_CONFIG.goldenHex.bonusStars);
-    saveToyboxStore(toyboxStore);
-    syncToyboxStarsUI();
-    popCounter(dom.toyboxStarsCount, { big: true });
-    audio.playGoldenCollect();
-    vfx.triggerHitstop(JUICE_CONFIG.hitstop.goldenMs);
-    mascotAnimator.setMood('happy', 900, '.mascot-p1');
-    if (pt) {
-      vfx.spawnRing(pt.x, pt.y, { color: '#FFF066', maxR: 72, lineWidth: 7, duration: 0.44 });
-      vfx.spawnBurst(pt.x, pt.y, { color: '#FFE04A', count: JUICE_CONFIG.particles.goldenCount, spread: 210, rainbow: true });
-      if (dom.toyboxStarsCount) {
-        spawnFlyingStar(pt.x, pt.y, dom.toyboxStarsCount, { color: '#FFE04A', icon: 'star', duration: 480 });
-      }
-    }
-  } else if (pt) {
-    vfx.spawnBurst(pt.x, pt.y, { color: '#FFE04A', count: 10, spread: 110 });
-  }
-  return true;
-}
-
 function clearStarRevealTimers() {
   for (const id of starRevealTimers) clearTimeout(id);
   starRevealTimers = [];
@@ -953,7 +905,6 @@ function triggerPlacementJuice(key, player) {
       spread: 38,
     });
   }
-  checkGoldenClaim(key, player);
 }
 
 function triggerVictoryCelebration() {
@@ -1205,7 +1156,6 @@ function startNewGame() {
   lastMatchRecording = null;
   lastMatchReward = null;
   lastIsNewBest = false;
-  goldenClaimedCount = 0;
   comboAudioStep = 0;
   bufferedHexKey = null;
   currentFightSeed = ((Math.random() * 0x7fffffff) | 0) || 1;
@@ -1229,9 +1179,7 @@ function startNewGame() {
     randomizeOrder: true,
   });
 
-  goldenHexKeys = pickGoldenHexKeys(state);
   renderer.initBoard(state);
-  renderer.renderGoldenHexes(goldenHexKeys);
   syncUI();
   prevTurnPlayer = state.currentPlayer;
   if (isComputerPlayer(state.currentPlayer)) {
@@ -1257,7 +1205,6 @@ function startReplay() {
   celebratedFinish = false;
   clashFxCounter = 0;
   prevTurnPlayer = null;
-  goldenHexKeys = new Set();
   displayedScores = { 1: 0, 2: 0, 3: 0 };
   dom.scoreP1.textContent = '0';
   dom.scoreP2.textContent = '0';
@@ -1337,15 +1284,16 @@ function recordMatchCompletionIfNeeded() {
     if (tc > maxOppTiles) maxOppTiles = tc;
   }
 
-  // Toybox Star progression + New Best tracking
+  // Star progression (1 star per win only) + New Best tracking
   lastMatchReward = computeMatchStars({
     winner: state.winner,
     mode: state.mode,
     myScore,
     maxOppScore,
-    goldenClaimed: goldenClaimedCount,
   });
-  addStars(toyboxStore, lastMatchReward.totalEarned);
+  if (lastMatchReward.totalEarned > 0) {
+    addStars(toyboxStore, lastMatchReward.totalEarned);
+  }
   lastIsNewBest = recordBestScore(toyboxStore, myScore);
   saveToyboxStore(toyboxStore);
   syncToyboxStarsUI();
@@ -1544,7 +1492,6 @@ function runTickStep() {
           vfx.spawnPopup(mergePt.x, mergePt.y - 8, 'MERGE!', { color: '#FFF275', size: 13, duration: 0.62, vy: -42, tag: 'merge' });
         }
       }
-      checkGoldenClaim(ev.toKey, ev.player);
     } else if (ev.type === 'clash' && ev.pointWinner >= 1 && ev.pointWinner <= numPlayers) {
       const w = ev.pointWinner;
       gainedByPlayer[w] = (gainedByPlayer[w] || 0) + 1;
@@ -2066,7 +2013,6 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
 
   const interactive = isPrep && !isAIThinking && !isComputerPlayer(state.currentPlayer);
   renderer.render(state, areasInfo, { interactive, bounceAreaKeys });
-  renderer.renderGoldenHexes(goldenHexKeys);
 
   // Diegetic first-tap hint on player's very first move
   if (interactive && !toyboxStore.onboardingDone && state.cells.get('0,0') === null) {
@@ -2135,8 +2081,16 @@ function renderWardrobeModal() {
   syncToyboxStarsUI();
   syncSoundAndHapticsUI();
 
+  const unlockedThemesCount = toyboxStore.unlockedThemes.length;
+  const unlockedCosCount = toyboxStore.unlockedCosmetics.length;
   for (const tab of dom.wardrobeTabs) {
-    tab.classList.toggle('is-active', tab.dataset.wtab === activeWardrobeTab);
+    const key = tab.dataset.wtab;
+    tab.classList.toggle('is-active', key === activeWardrobeTab);
+    if (key === 'themes') {
+      tab.textContent = `Themes (${unlockedThemesCount}/${THEME_ORDER.length})`;
+    } else if (key === 'cosmetics') {
+      tab.textContent = `Accessories (${unlockedCosCount}/${COSMETIC_ORDER.length})`;
+    }
   }
 
   dom.wardrobeGrid.innerHTML = '';
@@ -2212,11 +2166,15 @@ function renderWardrobeModal() {
       title.className = 'w-card-title text-stroke';
       title.textContent = cos.name;
 
+      const desc = document.createElement('span');
+      desc.className = 'w-card-desc';
+      desc.textContent = cos.desc || '';
+
       const cta = document.createElement('span');
       cta.className = `w-card-cta${equipped ? ' is-on' : ''}`;
       cta.textContent = equipped ? 'EQUIPPED' : unlocked ? 'EQUIP' : `⭐ ${cos.cost}`;
 
-      card.append(preview, title, cta);
+      card.append(preview, title, desc, cta);
       card.addEventListener('click', () => {
         if (unlocked) {
           selectCosmetic(toyboxStore, id);
@@ -2289,7 +2247,7 @@ function openShareModal() {
   const modeOption = dom.selectMode?.selectedOptions?.[0];
   const modeLabel = modeOption ? modeOption.textContent : state.mode;
   const eloText = !dom.verdictElo?.hidden ? dom.verdictElo.textContent : '';
-  const ratingStars = lastMatchReward ? lastMatchReward.ratingStars : 1;
+  const ratingStars = lastMatchReward ? lastMatchReward.ratingStars : 0;
   const starsEarned = !isReplayMode && lastMatchReward ? lastMatchReward.totalEarned : 0;
 
   lastShareSummaryText = buildShareSummary({
@@ -2471,7 +2429,7 @@ if (dom.verdictModal) {
 if (dom.btnShowResults) {
   dom.btnShowResults.addEventListener('click', () => {
     openVerdictModal();
-    const starCount = lastMatchReward ? lastMatchReward.ratingStars : 1;
+    const starCount = lastMatchReward ? lastMatchReward.ratingStars : 0;
     const stars = dom.verdictStars ? Array.from(dom.verdictStars.querySelectorAll('.v-star')) : [];
     if (stars.filter((s) => s.classList.contains('is-earned')).length < starCount) {
       revealVerdictStars();

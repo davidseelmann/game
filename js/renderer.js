@@ -58,7 +58,6 @@ export class BoardRenderer {
       grid: el('g', { id: 'layer-grid' }),
       links: el('g', { id: 'layer-links' }),
       innerGrid: el('g', { id: 'layer-inner-grid' }),
-      golden: el('g', { id: 'layer-golden' }),
       stones: el('g', { id: 'layer-stones' }),
       hint: el('g', { id: 'layer-hint' }),
       labels: el('g', { id: 'layer-labels' }),
@@ -71,7 +70,6 @@ export class BoardRenderer {
       this.layers.grid,
       this.layers.links,
       this.layers.innerGrid,
-      this.layers.golden,
       this.layers.stones,
       this.layers.hint,
       this.layers.labels,
@@ -296,53 +294,6 @@ export class BoardRenderer {
     }
   }
 
-  renderGoldenHexes(goldenKeys) {
-    if (!this.layers.golden) return;
-    this.layers.golden.innerHTML = '';
-    if (!goldenKeys || goldenKeys.size === 0) return;
-
-    const r = Math.max(9.5, this.drawSize * 0.36);
-    for (const key of goldenKeys) {
-      const pos = this.positions.get(key);
-      if (!pos) continue;
-      const wrap = el('g', {
-        class: 'golden-hex-wrap',
-        transform: `translate(${pos.x.toFixed(2)}, ${pos.y.toFixed(2)})`,
-      });
-      const bob = el('g', { class: 'golden-hex-bob' });
-      const pts = [];
-      for (let i = 0; i < 10; i++) {
-        const ang = (Math.PI / 5) * i - Math.PI / 2;
-        const rad = i % 2 === 0 ? r : r * 0.46;
-        pts.push(`${(Math.cos(ang) * rad).toFixed(1)},${(Math.sin(ang) * rad).toFixed(1)}`);
-      }
-      bob.append(
-        el('circle', {
-          class: 'golden-hex-halo',
-          cx: '0',
-          cy: '0',
-          r: (this.drawSize * 0.62).toFixed(1),
-        }),
-        el('polygon', {
-          class: 'golden-hex-star',
-          points: pts.join(' '),
-        }),
-        el('circle', {
-          class: 'golden-hex-spec',
-          cx: (-r * 0.22).toFixed(1),
-          cy: (-r * 0.24).toFixed(1),
-          r: (r * 0.16).toFixed(1),
-        }),
-        el('path', {
-          class: 'golden-hex-gleam',
-          d: `M 0 ${(-r * 1.18).toFixed(1)} L ${(r * 0.2).toFixed(1)} ${(-r * 0.2).toFixed(1)} L ${(r * 1.18).toFixed(1)} 0 L ${(r * 0.2).toFixed(1)} ${(r * 0.2).toFixed(1)} L 0 ${(r * 1.18).toFixed(1)} L ${(-r * 0.2).toFixed(1)} ${(r * 0.2).toFixed(1)} L ${(-r * 1.18).toFixed(1)} 0 L ${(-r * 0.2).toFixed(1)} ${(-r * 0.2).toFixed(1)} Z`,
-        })
-      );
-      wrap.appendChild(bob);
-      this.layers.golden.appendChild(wrap);
-    }
-  }
-
   renderHintHex(hintKey) {
     if (!this.layers.hint) return;
     this.layers.hint.innerHTML = '';
@@ -388,7 +339,6 @@ export class BoardRenderer {
     this.layers.grid.innerHTML = '';
     this.layers.links.innerHTML = '';
     this.layers.innerGrid.innerHTML = '';
-    this.layers.golden.innerHTML = '';
     this.layers.stones.innerHTML = '';
     this.layers.hint.innerHTML = '';
     this.layers.labels.innerHTML = '';

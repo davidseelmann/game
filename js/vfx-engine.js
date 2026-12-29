@@ -272,6 +272,86 @@ export class ToyboxVFX {
         pctx.beginPath();
         pctx.arc(38, 34, 4.2, 0, Math.PI * 2);
         pctx.stroke();
+      } else if (th.pattern === 'stripes') {
+        pctx.lineWidth = 6;
+        pctx.beginPath();
+        pctx.moveTo(-12, 48);
+        pctx.lineTo(48, -12);
+        pctx.moveTo(12, 60);
+        pctx.lineTo(60, 12);
+        pctx.stroke();
+      } else if (th.pattern === 'hearts') {
+        const drawHeart = (hx, hy, s) => {
+          pctx.beginPath();
+          pctx.moveTo(hx, hy + s * 0.45);
+          pctx.bezierCurveTo(hx - s, hy - s * 0.25, hx - s * 0.55, hy - s, hx, hy - s * 0.35);
+          pctx.bezierCurveTo(hx + s * 0.55, hy - s, hx + s, hy - s * 0.25, hx, hy + s * 0.45);
+          pctx.fill();
+        };
+        drawHeart(12, 14, 5.5);
+        drawHeart(36, 36, 4.5);
+      } else if (th.pattern === 'snow') {
+        pctx.lineWidth = 1.4;
+        const drawFlake = (fx, fy, r) => {
+          pctx.beginPath();
+          pctx.moveTo(fx - r, fy);
+          pctx.lineTo(fx + r, fy);
+          pctx.moveTo(fx, fy - r);
+          pctx.lineTo(fx, fy + r);
+          pctx.moveTo(fx - r * 0.7, fy - r * 0.7);
+          pctx.lineTo(fx + r * 0.7, fy + r * 0.7);
+          pctx.moveTo(fx + r * 0.7, fy - r * 0.7);
+          pctx.lineTo(fx - r * 0.7, fy + r * 0.7);
+          pctx.stroke();
+        };
+        drawFlake(14, 14, 5);
+        drawFlake(36, 36, 3.6);
+      } else if (th.pattern === 'hexes') {
+        pctx.lineWidth = 1.5;
+        pctx.beginPath();
+        for (let i = 0; i < 6; i++) {
+          const ang = (Math.PI / 3) * i;
+          const px = 24 + Math.cos(ang) * 14;
+          const py = 24 + Math.sin(ang) * 14;
+          if (i === 0) pctx.moveTo(px, py);
+          else pctx.lineTo(px, py);
+        }
+        pctx.closePath();
+        pctx.stroke();
+      } else if (th.pattern === 'waves') {
+        pctx.lineWidth = 2;
+        pctx.beginPath();
+        pctx.moveTo(0, 14);
+        pctx.quadraticCurveTo(12, 6, 24, 14);
+        pctx.quadraticCurveTo(36, 22, 48, 14);
+        pctx.moveTo(0, 38);
+        pctx.quadraticCurveTo(12, 30, 24, 38);
+        pctx.quadraticCurveTo(36, 46, 48, 38);
+        pctx.stroke();
+      } else if (th.pattern === 'grid') {
+        pctx.lineWidth = 1.2;
+        pctx.beginPath();
+        pctx.moveTo(0, 0.6);
+        pctx.lineTo(48, 0.6);
+        pctx.moveTo(0.6, 0);
+        pctx.lineTo(0.6, 48);
+        pctx.stroke();
+      } else if (th.pattern === 'stars') {
+        const drawStar = (sx, sy, r) => {
+          pctx.beginPath();
+          pctx.moveTo(sx, sy - r);
+          pctx.lineTo(sx + r * 0.28, sy - r * 0.28);
+          pctx.lineTo(sx + r, sy);
+          pctx.lineTo(sx + r * 0.28, sy + r * 0.28);
+          pctx.lineTo(sx, sy + r);
+          pctx.lineTo(sx - r * 0.28, sy + r * 0.28);
+          pctx.lineTo(sx - r, sy);
+          pctx.lineTo(sx - r * 0.28, sy - r * 0.28);
+          pctx.closePath();
+          pctx.fill();
+        };
+        drawStar(12, 12, 5.2);
+        drawStar(36, 34, 3.8);
       } else if (th.pattern === 'halftone') {
         pctx.beginPath();
         pctx.arc(12, 12, 2.2, 0, Math.PI * 2);

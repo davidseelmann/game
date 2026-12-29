@@ -73,7 +73,8 @@ test('JUICE_CONFIG, THEME_CONFIG, and COSMETICS_CONFIG expose valid presets', ()
   assert.ok(JUICE_CONFIG.dtMax > 0 && JUICE_CONFIG.dtMax <= 0.05);
   assert.ok(JUICE_CONFIG.hitstop.clashMs >= 25 && JUICE_CONFIG.hitstop.bigClashMs >= 50);
   assert.ok(JUICE_CONFIG.controls.tapBufferMs >= 80 && JUICE_CONFIG.controls.tapBufferMs <= 120);
-  assert.ok(THEME_ORDER.length >= 5);
+  assert.equal(JUICE_CONFIG.goldenHex, undefined);
+  assert.ok(THEME_ORDER.length >= 14);
   for (const id of THEME_ORDER) {
     const th = THEME_CONFIG[id];
     assert.equal(th.id, id);
@@ -82,7 +83,7 @@ test('JUICE_CONFIG, THEME_CONFIG, and COSMETICS_CONFIG expose valid presets', ()
     assert.equal(th.p3.grad.length, 3);
   }
   assert.equal(getTheme('unknown').id, 'toybox');
-  assert.ok(COSMETIC_ORDER.length >= 6);
+  assert.ok(COSMETIC_ORDER.length >= 18);
   for (const id of COSMETIC_ORDER) {
     assert.equal(COSMETICS_CONFIG[id].id, id);
   }
@@ -107,29 +108,29 @@ test('wardrobe store persists, unlocks, equips, and handles invalid/throwing sto
   const s = loadToyboxStore(storage);
   assert.deepEqual(s, DEFAULT_TOYBOX_STORE);
 
-  addStars(s, 30);
-  assert.equal(s.stars, 30);
+  addStars(s, 10);
+  assert.equal(s.stars, 10);
   assert.equal(hasAffordableUnlock(s), true);
   assert.equal(recordBestScore(s, 42), true);
   assert.equal(recordBestScore(s, 10), false);
   assert.equal(s.bestScore, 42);
 
-  // Unlock affordable theme
+  // Unlock affordable theme (candy costs 3)
   const themeRes = unlockTheme(s, 'candy');
   assert.equal(themeRes.ok, true);
   assert.equal(s.activeTheme, 'candy');
-  assert.equal(s.stars, 18);
+  assert.equal(s.stars, 7);
 
-  // Cannot unlock too-expensive theme
+  // Cannot unlock too-expensive theme (royal costs 25)
   const expensiveRes = unlockTheme(s, 'royal');
   assert.equal(expensiveRes.ok, false);
   assert.equal(expensiveRes.reason, 'insufficient_stars');
 
-  // Unlock cosmetic & equip
+  // Unlock cosmetic & equip (crown costs 3)
   const cosRes = unlockCosmetic(s, 'crown');
   assert.equal(cosRes.ok, true);
   assert.equal(s.activeCosmetic, 'crown');
-  assert.equal(s.stars, 10);
+  assert.equal(s.stars, 4);
 
   assert.equal(selectTheme(s, 'toybox'), true);
   assert.equal(selectTheme(s, 'space'), false);
@@ -138,7 +139,7 @@ test('wardrobe store persists, unlocks, equips, and handles invalid/throwing sto
 
   assert.equal(saveToyboxStore(s, storage), true);
   const loaded = loadToyboxStore(storage);
-  assert.equal(loaded.stars, 10);
+  assert.equal(loaded.stars, 4);
   assert.equal(loaded.bestScore, 42);
   assert.ok(loaded.unlockedThemes.includes('candy'));
   assert.ok(loaded.unlockedCosmetics.includes('crown'));
@@ -156,28 +157,37 @@ test('wardrobe store persists, unlocks, equips, and handles invalid/throwing sto
   assert.equal(saveToyboxStore(s, throwing), false);
 });
 
-test('computeMatchStars always rewards finishing and bonuses for win and golden hexes', () => {
+test('computeMatchStars awards strictly 1 star per win and 0 on loss or draw', () => {
   const loss = computeMatchStars({ winner: 2, myScore: 5, maxOppScore: 40 });
-  assert.equal(loss.ratingStars, 1);
-  assert.ok(loss.totalEarned >= 2);
+  assert.equal(loss.ratingStars, 0);
+  assert.equal(loss.winBonus, 0);
+  assert.equal(loss.totalEarned, 0);
 
-  const bigWin = computeMatchStars({
-    winner: 1,
-    myScore: 45,
-    maxOppScore: 20,
-    goldenClaimed: 2,
-  });
+  const draw = computeMatchStars({ winner: 0, myScore: 25, maxOppScore: 25 });
+  assert.equal(draw.ratingStars, 0);
+  assert.equal(draw.winBonus, 0);
+  assert.equal(draw.totalEarned, 0);
+
+  const closeWin = computeMatchStars({ winner: 1, myScore: 25, maxOppScore: 20 });
+  assert.equal(closeWin.ratingStars, 1);
+  assert.equal(closeWin.totalEarned, 1);
+
+  const bigWin = computeMatchStars({ winner: 1, myScore: 50, maxOppScore: 20 });
   assert.equal(bigWin.ratingStars, 3);
-  assert.equal(bigWin.goldenBonus, 2 * JUICE_CONFIG.goldenHex.bonusStars);
-  assert.equal(bigWin.totalEarned, 3 + 3 + 6);
+  assert.equal(bigWin.totalEarned, 1);
 });
 
-test('buildMascotSVG includes blinking eyes, happy eyes, and P1 cosmetics', () => {
+test('buildMascotSVG includes blinking eyes, happy eyes, and all P1 cosmetics', () => {
   const svg = buildMascotSVG(1, { cosmeticId: 'crown', size: 54 });
   assert.ok(svg.includes('mascot-pupil'));
   assert.ok(svg.includes('mascot-lid'));
   assert.ok(svg.includes('mascot-eyes-happy'));
   assert.ok(svg.includes('mascot-acc-crown'));
+  for (const id of COSMETIC_ORDER) {
+    if (id === 'none') continue;
+    const cSvg = buildMascotSVG(1, { cosmeticId: id, size: 52 });
+    assert.ok(cSvg.includes(`mascot-acc-${id}`), `Expected cosmetic markup for ${id}`);
+  }
 });
 
 test('audio pentatonic frequencies escalate strictly and ToyboxAudio is headless-safe', () => {

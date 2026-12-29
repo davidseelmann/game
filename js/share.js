@@ -17,14 +17,14 @@ export function buildShareSummary({
   eloText = '',
   shareUrl = DEFAULT_SHARE_URL,
 } = {}) {
-  const starStr = '⭐'.repeat(Math.max(1, Math.min(3, ratingStars)));
+  const starStr = ratingStars > 0 ? ` ${'⭐'.repeat(Math.min(3, ratingStars))}` : '';
   const scoreParts = [];
   for (let p = 1; p <= numPlayers; p++) {
     scoreParts.push(p === 1 ? `Me ${scores[p] || 0}` : `C${p - 1} ${scores[p] || 0}`);
   }
   const scoreLine = numPlayers === 2 ? `${scores[1] || 0} - ${scores[2] || 0}` : scoreParts.join(' | ');
   const parts = [
-    `HexClash ${starStr} — ${verdictTitle}`,
+    `HexClash${starStr} — ${verdictTitle}`,
     `${scoreLine} (${modeLabel} • ${totalCells} Hex)`,
   ];
   if (eloText) parts.push(eloText);
