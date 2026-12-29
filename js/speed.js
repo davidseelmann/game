@@ -15,7 +15,6 @@ export const SPEED_PROFILES = Object.freeze({
     enableBadgeBounce: true,
     enableMergeSparkles: true,
     maxClashFxPerBatch: 1,
-    showDudWhenBatched: true,
   }),
   normal: Object.freeze({
     id: 'normal',
@@ -29,7 +28,6 @@ export const SPEED_PROFILES = Object.freeze({
     enableBadgeBounce: true,
     enableMergeSparkles: true,
     maxClashFxPerBatch: 2,
-    showDudWhenBatched: false,
   }),
   fast: Object.freeze({
     id: 'fast',
@@ -43,7 +41,6 @@ export const SPEED_PROFILES = Object.freeze({
     enableBadgeBounce: false,
     enableMergeSparkles: false,
     maxClashFxPerBatch: 1,
-    showDudWhenBatched: false,
   }),
 });
 

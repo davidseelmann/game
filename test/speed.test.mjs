@@ -105,7 +105,7 @@ test('createSpeedController increments on non-expands, resets immediately on exp
 
   const baseDelay = ctrl.getPlan().delayMs;
 
-  ctrl.recordEvent({ type: 'self' });
+  ctrl.recordEvent({ type: 'clash' });
   ctrl.recordEvent({ type: 'clash' });
   ctrl.recordEvent({ type: 'clash' });
   assert.equal(ctrl.getNoExpandStreak(), 3);
@@ -130,7 +130,7 @@ test('createSpeedController increments on non-expands, resets immediately on exp
   ctrl.setMode(8);
   assert.equal(ctrl.getMode(), 'fast');
 
-  ctrl.recordEvent({ type: 'self' });
+  ctrl.recordEvent({ type: 'clash' });
   ctrl.reset();
   assert.equal(ctrl.getNoExpandStreak(), 0);
 });

@@ -148,7 +148,7 @@ test('connected areas merge properly across bridges', () => {
   assert.equal(after.largestByPlayer[1], 3);
 });
 
-test('clash awards 1 point to larger area, ties go to attacker, and tiles do not flip', () => {
+test('clash awards 1 point only on successful attacks (attacker >= defender), ties go to attacker, unsuccessful attacks award 0, and tiles do not flip', () => {
   // Attacker larger than defender
   {
     const state = createGame({ preset: 'small' });
@@ -160,26 +160,44 @@ test('clash awards 1 point to larger area, ties go to attacker, and tiles do not
     state.round = 1;
     state.activationQueue = [{ player: 1, cells: ['-1,0', '0,0'] }];
 
-    // Pick '0,0' (0.75) then direction index 0 ([1,0]) -> '1,0' (0)
-    const seq = [0.75, 0];
-    let idx = 0;
-    const rng = () => seq[idx++] ?? 0;
-
-    const ev = stepTick(state, rng);
-    assert.equal(ev.type, 'clash');
-    assert.equal(ev.player, 1);
-    assert.equal(ev.attackerSize, 2);
-    assert.equal(ev.defenderSize, 1);
-    assert.equal(ev.pointWinner, 1);
-    assert.equal(ev.isTieWin, false);
-    assert.equal(state.scores[1], 1);
-    assert.equal(state.scores[2], 0);
-    // Ownership must NOT flip
-    assert.equal(state.cells.get('1,0'), 2);
-    assert.equal(state.cells.get('0,0'), 1);
+    // Target '1,0' explicitly by scanning RNG values
+    let ev = null;
+    for (let i = 0; i < 40; i++) {
+      const clone = createGame({ preset: 'small' });
+      clone.phase = 'fighting';
+      clone.cells.set('0,0', 1);
+      clone.cells.set('-1,0', 1);
+      clone.cells.set('1,0', 2);
+      clone.filledCells = 3;
+      clone.round = 1;
+      clone.activationQueue = [{ player: 1, cells: ['-1,0', '0,0'] }];
+      const rVal = i / 40;
+      const cand = stepTick(clone, () => rVal);
+      if (cand.toKey === '1,0') {
+        ev = cand;
+        assert.equal(ev.type, 'clash');
+        assert.equal(ev.player, 1);
+        assert.equal(ev.fromKey, '0,0');
+        assert.equal(ev.attackerSize, 2);
+        assert.equal(ev.defenderSize, 1);
+        assert.equal(ev.attackerWins, true);
+        assert.equal(ev.pointWinner, 1);
+        assert.equal(ev.isTieWin, false);
+        assert.equal(clone.scores[1], 1);
+        assert.equal(clone.scores[2], 0);
+        assert.equal(clone.stats.clashes, 1);
+        assert.equal(clone.stats.wins[1], 1);
+        assert.equal(clone.stats.wins[2], 0);
+        // Ownership must NOT flip
+        assert.equal(clone.cells.get('1,0'), 2);
+        assert.equal(clone.cells.get('0,0'), 1);
+        break;
+      }
+    }
+    assert.ok(ev, 'Expected to hit enemy border cell 1,0');
   }
 
-  // Defender larger than attacker
+  // Defender larger than attacker -> unsuccessful attack awards 0 to BOTH players
   {
     const state = createGame({ preset: 'small' });
     state.phase = 'fighting';
@@ -190,14 +208,19 @@ test('clash awards 1 point to larger area, ties go to attacker, and tiles do not
     state.round = 1;
     state.activationQueue = [{ player: 1, cells: ['0,0'] }];
 
-    const ev = stepTick(state, () => 0);
+    const ev = stepTick(state, () => 0); // neighbor index 0 -> '1,0'
     assert.equal(ev.type, 'clash');
+    assert.equal(ev.toKey, '1,0');
     assert.equal(ev.attackerSize, 1);
     assert.equal(ev.defenderSize, 2);
-    assert.equal(ev.pointWinner, 2);
+    assert.equal(ev.attackerWins, false);
+    assert.equal(ev.pointWinner, null);
     assert.equal(ev.isTieWin, false);
     assert.equal(state.scores[1], 0);
-    assert.equal(state.scores[2], 1);
+    assert.equal(state.scores[2], 0);
+    assert.equal(state.stats.clashes, 1);
+    assert.equal(state.stats.wins[1], 0);
+    assert.equal(state.stats.wins[2], 0);
     assert.equal(state.cells.get('0,0'), 1);
     assert.equal(state.cells.get('1,0'), 2);
   }
@@ -216,33 +239,72 @@ test('clash awards 1 point to larger area, ties go to attacker, and tiles do not
     const ev = stepTick(state, () => 0);
     assert.equal(ev.type, 'clash');
     assert.equal(ev.player, 2);
+    assert.equal(ev.toKey, '0,0');
     assert.equal(ev.attackerSize, 1);
     assert.equal(ev.defenderSize, 1);
+    assert.equal(ev.attackerWins, true);
     assert.equal(ev.pointWinner, 2);
     assert.equal(ev.isTieWin, true);
     assert.equal(state.scores[2], 1);
     assert.equal(state.scores[1], 0);
+    assert.equal(state.stats.clashes, 1);
+    assert.equal(state.stats.wins[2], 1);
+    assert.equal(state.stats.tieWins[2], 1);
     assert.equal(state.cells.get('0,0'), 1);
     assert.equal(state.cells.get('-1,0'), 2);
   }
 });
 
-test('expanding into own territory is a strict no-op', () => {
-  const state = createGame({ preset: 'small' });
-  state.phase = 'fighting';
-  state.cells.set('0,0', 1);
-  state.cells.set('1,0', 1);
-  state.filledCells = 2;
-  state.round = 1;
-  state.activationQueue = [{ player: 1, cells: ['0,0'] }];
+test('border-only selection never emits duds on a 7-hex flower and handles same-round engulfment', () => {
+  const flower = ['0,0', '1,0', '1,-1', '0,-1', '-1,0', '-1,1', '0,1'];
+  const flowerSet = new Set(flower);
+  const expectedBorder = new Set();
+  const baseBoard = createGame({ preset: 'small' });
+  for (const k of flower) {
+    for (const nKey of baseBoard.neighborMap.get(k)) {
+      if (!flowerSet.has(nKey)) expectedBorder.add(nKey);
+    }
+  }
+  assert.equal(expectedBorder.size, 12);
 
-  const ev = stepTick(state, () => 0); // picks '0,0' -> neighbor '1,0' (own)
-  assert.equal(ev.type, 'self');
-  assert.equal(state.scores[1], 0);
-  assert.equal(state.scores[2], 0);
-  assert.equal(state.filledCells, 2);
-  assert.equal(state.stats.selfMoves, 1);
-  assert.equal(state.stats.clashes, 0);
+  const seenTargets = new Set();
+  for (let i = 0; i < 100; i++) {
+    const state = createGame({ preset: 'small' });
+    state.phase = 'fighting';
+    for (const k of flower) state.cells.set(k, 1);
+    state.filledCells = flower.length;
+    state.round = 1;
+    state.activationQueue = [{ player: 1, cells: flower.slice() }];
+
+    const rVal = i / 100;
+    const ev = stepTick(state, () => rVal);
+    assert.ok(ev);
+    assert.notEqual(ev.type, 'self');
+    assert.equal(state.stats.selfMoves, 0);
+    assert.ok(expectedBorder.has(ev.toKey), `Unexpected target ${ev.toKey}`);
+    assert.ok(flowerSet.has(ev.fromKey), `Unexpected fromKey ${ev.fromKey}`);
+    assert.ok(state.neighborMap.get(ev.toKey).includes(ev.fromKey));
+    seenTargets.add(ev.toKey);
+  }
+  assert.equal(seenTargets.size, 12, 'Expected uniform RNG sweep to cover all 12 outer border hexes');
+
+  // Same-round merge engulfment fallback: snapshot contains only (0,0),
+  // but all 6 neighbors of (0,0) were filled by P1 earlier in the same round.
+  const engulfed = createGame({ preset: 'small' });
+  engulfed.phase = 'fighting';
+  for (const k of flower) engulfed.cells.set(k, 1);
+  engulfed.filledCells = flower.length;
+  engulfed.round = 1;
+  engulfed.activationQueue = [{ player: 1, cells: ['0,0'] }];
+
+  const ev = stepTick(engulfed, () => 0.25);
+  assert.ok(ev);
+  assert.notEqual(ev.type, 'self');
+  assert.equal(ev.type, 'expand');
+  assert.equal(engulfed.stats.selfMoves, 0);
+  assert.ok(expectedBorder.has(ev.toKey), `Expected engulfed fallback target on live outer border, got ${ev.toKey}`);
+  assert.ok(flowerSet.has(ev.fromKey));
+  assert.ok(engulfed.neighborMap.get(ev.toKey).includes(ev.fromKey));
 });
 
 test('per-area activation gives each connected area exactly 1 activation per round', () => {
@@ -332,7 +394,8 @@ test('Monte Carlo full games terminate with full boards and consistent stats', (
       const summary = runToCompletion(state, rng);
       assert.equal(state.phase, 'finished');
       assert.equal(summary.filledCells, summary.totalCells);
-      assert.equal(summary.stats.wins[1] + summary.stats.wins[2], summary.stats.clashes);
+      assert.ok(summary.stats.wins[1] + summary.stats.wins[2] <= summary.stats.clashes);
+      assert.equal(summary.stats.selfMoves, 0);
       assert.equal(summary.scores[1], summary.stats.wins[1]);
       assert.equal(summary.scores[2], summary.stats.wins[2]);
       assert.ok(summary.winner === 0 || summary.winner === 1 || summary.winner === 2);
@@ -463,28 +526,68 @@ test('3-player prep cycles 1 -> 2 -> 3 and transitions cleanly to fighting', () 
   assert.deepEqual(state.markersPlaced, { 1: 3, 2: 3, 3: 3 });
 });
 
-test('3-player clash awards defender point to exact targetOwner (P2 vs P3 never credits P1)', () => {
-  const state = createGame({ preset: 'small', mode: 'ai-3p' });
-  state.phase = 'fighting';
-  // P2 size-1 at (0,0) attacks P3 size-2 at (1,0),(2,0); P1 sits elsewhere
-  state.cells.set('-3,0', 1);
-  state.cells.set('0,0', 2);
-  state.cells.set('1,0', 3);
-  state.cells.set('2,0', 3);
-  state.filledCells = 4;
-  state.round = 1;
-  state.activationQueue = [{ player: 2, cells: ['0,0'] }];
+test('3-player clash awards points only on successful attacks (unsuccessful attack scores 0 for everyone)', () => {
+  // P2 size-1 at (0,0) attacks P3 size-2 at (1,0),(2,0) -> unsuccessful, 0 points to all
+  {
+    const state = createGame({ preset: 'small', mode: 'ai-3p' });
+    state.phase = 'fighting';
+    state.cells.set('-3,0', 1);
+    state.cells.set('0,0', 2);
+    state.cells.set('1,0', 3);
+    state.cells.set('2,0', 3);
+    state.filledCells = 4;
+    state.round = 1;
+    state.activationQueue = [{ player: 2, cells: ['0,0'] }];
 
-  const ev = stepTick(state, () => 0); // neighbor index 0 -> (1,0)
-  assert.equal(ev.type, 'clash');
-  assert.equal(ev.player, 2);
-  assert.equal(ev.pointWinner, 3);
-  assert.equal(state.scores[1], 0);
-  assert.equal(state.scores[2], 0);
-  assert.equal(state.scores[3], 1);
-  assert.equal(state.stats.wins[3], 1);
-  assert.equal(state.cells.get('0,0'), 2);
-  assert.equal(state.cells.get('1,0'), 3);
+    const ev = stepTick(state, () => 0); // neighbor index 0 -> (1,0)
+    assert.equal(ev.type, 'clash');
+    assert.equal(ev.player, 2);
+    assert.equal(ev.toKey, '1,0');
+    assert.equal(ev.attackerWins, false);
+    assert.equal(ev.pointWinner, null);
+    assert.equal(state.scores[1], 0);
+    assert.equal(state.scores[2], 0);
+    assert.equal(state.scores[3], 0);
+    assert.equal(state.stats.clashes, 1);
+    assert.equal(state.stats.wins[1], 0);
+    assert.equal(state.stats.wins[2], 0);
+    assert.equal(state.stats.wins[3], 0);
+    assert.equal(state.cells.get('0,0'), 2);
+    assert.equal(state.cells.get('1,0'), 3);
+  }
+
+  // P3 size-2 at (1,0),(2,0) attacks P2 size-1 at (0,0) -> successful, credits P3 only
+  {
+    let hit = false;
+    for (let i = 0; i < 40; i++) {
+      const state = createGame({ preset: 'small', mode: 'ai-3p' });
+      state.phase = 'fighting';
+      state.cells.set('-3,0', 1);
+      state.cells.set('0,0', 2);
+      state.cells.set('1,0', 3);
+      state.cells.set('2,0', 3);
+      state.filledCells = 4;
+      state.round = 1;
+      state.activationQueue = [{ player: 3, cells: ['1,0', '2,0'] }];
+      const rVal = i / 40;
+      const ev = stepTick(state, () => rVal);
+      if (ev.toKey === '0,0') {
+        hit = true;
+        assert.equal(ev.type, 'clash');
+        assert.equal(ev.player, 3);
+        assert.equal(ev.attackerWins, true);
+        assert.equal(ev.pointWinner, 3);
+        assert.equal(state.scores[1], 0);
+        assert.equal(state.scores[2], 0);
+        assert.equal(state.scores[3], 1);
+        assert.equal(state.stats.wins[3], 1);
+        assert.equal(state.cells.get('0,0'), 2);
+        assert.equal(state.cells.get('1,0'), 3);
+        break;
+      }
+    }
+    assert.ok(hit, 'Expected P3 to hit P2 at 0,0');
+  }
 });
 
 test('3-player winner and tied-for-first draw finalize properly', () => {
@@ -542,10 +645,11 @@ test('3-player AI plays full games cleanly with low latency on large (91) boards
     const summary = runToCompletion(state, rng);
     assert.equal(summary.filledCells, summary.totalCells);
     assert.ok(summary.winner >= 0 && summary.winner <= 3);
-    assert.equal(
-      summary.stats.wins[1] + summary.stats.wins[2] + summary.stats.wins[3],
+    assert.ok(
+      summary.stats.wins[1] + summary.stats.wins[2] + summary.stats.wins[3] <=
       summary.stats.clashes
     );
+    assert.equal(summary.stats.selfMoves, 0);
   }
 
   const avgMs = totalMs / moves;

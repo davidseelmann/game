@@ -54,7 +54,7 @@ function createMockNode(tag) {
 const origDocument = globalThis.document;
 const origSetTimeout = globalThis.setTimeout;
 
-test('BoardRenderer.playEventFX draws high-visibility crossed swords with medallion/ring and evicts duds first', async () => {
+test('BoardRenderer.playEventFX draws high-visibility crossed swords with medallion/ring and enforces FIFO cap', async () => {
   const timers = [];
   globalThis.document = {
     createElementNS: (_ns, tag) => createMockNode(tag),
@@ -86,9 +86,9 @@ test('BoardRenderer.playEventFX draws high-visibility crossed swords with medall
     assert.equal(winSwordGroups.length, 2);
     assert.ok(winSwords.children.some((c) => c.tagName === 'circle' && c.getAttribute('class') === 'fx-sword-glint'));
 
-    // 2. Losing clash (attacker P1 loses to P2) with slow pace -> .is-loss.is-slow, ring, back, 2 swords, no glint
+    // 2. Unsuccessful clash (attacker P1 fails -> pointWinner: null) with slow pace -> .is-loss.is-slow, ring, back, 2 swords, no glint
     renderer.playEventFX(
-      { type: 'clash', player: 1, pointWinner: 2, fromKey: '0,0', toKey: '1,0' },
+      { type: 'clash', player: 1, pointWinner: null, fromKey: '0,0', toKey: '1,0' },
       { pace: 'slow' }
     );
     assert.equal(renderer.layers.fx.childElementCount, 2);
@@ -110,31 +110,21 @@ test('BoardRenderer.playEventFX draws high-visibility crossed swords with medall
     );
     assert.equal(renderer.layers.fx.children[2].children[0].getAttribute('class'), 'fx-clash-swords is-win is-p2 is-fast');
 
-    // 4. Dud (self) -> small grey circle centered on toKey (50.00, 40.00) with .fx-dud-wrap
+    // 4. Non-clash events are ignored (no dud FX)
     renderer.playEventFX({ type: 'self', player: 1, fromKey: '0,0', toKey: '1,0' });
-    assert.equal(renderer.layers.fx.childElementCount, 4);
-    const dudWrap = renderer.layers.fx.children[3];
-    assert.equal(dudWrap.getAttribute('class'), 'fx-dud-wrap');
-    assert.equal(dudWrap.getAttribute('transform'), 'translate(50.00, 40.00)');
-    const dudCircle = dudWrap.children[0];
-    assert.equal(dudCircle.tagName, 'circle');
-    assert.equal(dudCircle.getAttribute('class'), 'fx-dud-circle');
+    renderer.playEventFX({ type: 'expand', player: 1, fromKey: '0,0', toKey: '1,0' });
+    assert.equal(renderer.layers.fx.childElementCount, 3);
 
-    // 5. Slow dud -> .is-slow
-    renderer.playEventFX({ type: 'self', player: 1, fromKey: '0,0', toKey: '1,0' }, { pace: 'slow' });
-    assert.equal(renderer.layers.fx.children[4].children[0].getAttribute('class'), 'fx-dud-circle is-slow');
-
-    // 6. Eviction prefers removing duds before clash icons when FX layer hits capacity (28)
-    for (let i = 0; i < 23; i++) {
-      renderer.playEventFX({ type: 'self', player: 1, fromKey: '0,0', toKey: '1,0' });
+    // 5. FIFO eviction caps FX layer at 28 nodes (evicting oldest first)
+    for (let i = 0; i < 25; i++) {
+      renderer.playEventFX({ type: 'clash', player: 1, pointWinner: 1, fromKey: '0,0', toKey: '1,0' });
     }
     assert.equal(renderer.layers.fx.childElementCount, 28);
-    renderer.playEventFX({ type: 'clash', player: 1, pointWinner: 1, fromKey: '0,0', toKey: '1,0' });
+    assert.equal(renderer.layers.fx.firstChild, winWrap);
+
+    renderer.playEventFX({ type: 'clash', player: 2, pointWinner: null, fromKey: '0,0', toKey: '1,0' });
     assert.equal(renderer.layers.fx.childElementCount, 28);
-    const clashCount = renderer.layers.fx.children.filter(
-      (c) => c.getAttribute('class') === 'fx-clash-wrap'
-    ).length;
-    assert.equal(clashCount, 4, 'existing clash icons should be preserved while oldest dud is evicted');
+    assert.equal(renderer.layers.fx.firstChild, lossWrap);
 
     // Fire cleanup callbacks to confirm clean removal
     for (const fn of timers) fn();

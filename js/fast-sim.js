@@ -81,20 +81,40 @@ export function createSimScratch(n) {
     roots: new Int16Array(n),
     members: new Uint8Array(n),
     rootStart: new Int16Array(n),
+    border: new Uint8Array(n),
+    borderStamp: new Int32Array(n),
+    bfsQueue: new Int16Array(n),
+    bfsStamp: new Int32Array(n),
+    stamp: 0,
   };
 }
 
 /**
  * Rule-faithful, allocation-free Per-Area Activation auto-fight simulator using Union-Find.
- * Each round, every connected area snapshots its tiles and gets 1 expansion attempt
- * in a randomly shuffled order. Matches engine.js stepTick / runToCompletion exactly.
+ * Each round, every connected area snapshots its tiles and gets 1 expansion/clash attempt
+ * targeting a uniformly random unique outer border cell (no duds).
+ * Unsuccessful attacks award 0 points to the opponent.
+ * Matches engine.js stepTick / runToCompletion exactly.
  * Returns score1 - score2 (positive = P1 wins, negative = P2 wins, 0 = draw).
  */
 export function fastAutoFight(board, initialOwner, seed, scratch = createSimScratch(board.n)) {
   const n = board.n;
   const adj = board.adj;
-  const deg = board.deg;
-  const { owner, parent, size, head, next, count, roots, members, rootStart } = scratch;
+  const {
+    owner,
+    parent,
+    size,
+    head,
+    next,
+    count,
+    roots,
+    members,
+    rootStart,
+    border,
+    borderStamp,
+    bfsQueue,
+    bfsStamp,
+  } = scratch;
 
   owner.set(initialOwner);
   let filled = 0;
@@ -183,11 +203,60 @@ export function fastAutoFight(board, initialOwner, seed, scratch = createSimScra
     }
 
     for (let k = 0; k < numRoots && filled < n; k++) {
+      if (scratch.stamp >= 0x7ffffff0) {
+        borderStamp.fill(0);
+        bfsStamp.fill(0);
+        scratch.stamp = 0;
+      }
+
       const r = roots[k];
+      const start = rootStart[r];
       const len = count[r];
-      const from = members[rootStart[r] + (nextRand() % len)];
-      const p = owner[from];
-      const to = adj[from][nextRand() % deg[from]];
+      const firstCell = members[start];
+      const p = owner[firstCell];
+
+      const bStamp = ++scratch.stamp;
+      let borderLen = 0;
+      for (let m = start; m < start + len; m++) {
+        const u = members[m];
+        const ns = adj[u];
+        for (let j = 0; j < ns.length; j++) {
+          const v = ns[j];
+          if (borderStamp[v] !== bStamp && owner[v] !== p) {
+            borderStamp[v] = bStamp;
+            border[borderLen++] = v;
+          }
+        }
+      }
+
+      // Same-round merge engulfment fallback: BFS live connected component
+      if (borderLen === 0) {
+        const qStamp = ++scratch.stamp;
+        const bStamp2 = ++scratch.stamp;
+        let qh = 0;
+        let qt = 0;
+        bfsStamp[firstCell] = qStamp;
+        bfsQueue[qt++] = firstCell;
+        while (qh < qt) {
+          const u = bfsQueue[qh++];
+          const ns = adj[u];
+          for (let j = 0; j < ns.length; j++) {
+            const v = ns[j];
+            if (owner[v] === p) {
+              if (bfsStamp[v] !== qStamp) {
+                bfsStamp[v] = qStamp;
+                bfsQueue[qt++] = v;
+              }
+            } else if (borderStamp[v] !== bStamp2) {
+              borderStamp[v] = bStamp2;
+              border[borderLen++] = v;
+            }
+          }
+        }
+        if (borderLen === 0) continue;
+      }
+
+      const to = border[nextRand() % borderLen];
       const tOwner = owner[to];
 
       if (tOwner === 0) {
@@ -197,15 +266,12 @@ export function fastAutoFight(board, initialOwner, seed, scratch = createSimScra
         for (let j = 0; j < ns.length; j++) {
           if (owner[ns[j]] === p) union(to, ns[j]);
         }
-      } else if (tOwner !== p) {
-        const aSize = size[find(from)];
+      } else {
+        const aSize = size[find(firstCell)];
         const dSize = size[find(to)];
         if (aSize >= dSize) {
           if (p === 1) score1++;
           else score2++;
-        } else {
-          if (p === 1) score2++;
-          else score1++;
         }
       }
     }
@@ -221,8 +287,21 @@ export function fastAutoFight(board, initialOwner, seed, scratch = createSimScra
 export function fastAutoFightMulti(board, initialOwner, numPlayers, seed, scratch = createSimScratch(board.n)) {
   const n = board.n;
   const adj = board.adj;
-  const deg = board.deg;
-  const { owner, parent, size, head, next, count, roots, members, rootStart } = scratch;
+  const {
+    owner,
+    parent,
+    size,
+    head,
+    next,
+    count,
+    roots,
+    members,
+    rootStart,
+    border,
+    borderStamp,
+    bfsQueue,
+    bfsStamp,
+  } = scratch;
 
   owner.set(initialOwner);
   let filled = 0;
@@ -309,11 +388,59 @@ export function fastAutoFightMulti(board, initialOwner, numPlayers, seed, scratc
     }
 
     for (let k = 0; k < numRoots && filled < n; k++) {
+      if (scratch.stamp >= 0x7ffffff0) {
+        borderStamp.fill(0);
+        bfsStamp.fill(0);
+        scratch.stamp = 0;
+      }
+
       const r = roots[k];
+      const start = rootStart[r];
       const len = count[r];
-      const from = members[rootStart[r] + (nextRand() % len)];
-      const p = owner[from];
-      const to = adj[from][nextRand() % deg[from]];
+      const firstCell = members[start];
+      const p = owner[firstCell];
+
+      const bStamp = ++scratch.stamp;
+      let borderLen = 0;
+      for (let m = start; m < start + len; m++) {
+        const u = members[m];
+        const ns = adj[u];
+        for (let j = 0; j < ns.length; j++) {
+          const v = ns[j];
+          if (borderStamp[v] !== bStamp && owner[v] !== p) {
+            borderStamp[v] = bStamp;
+            border[borderLen++] = v;
+          }
+        }
+      }
+
+      if (borderLen === 0) {
+        const qStamp = ++scratch.stamp;
+        const bStamp2 = ++scratch.stamp;
+        let qh = 0;
+        let qt = 0;
+        bfsStamp[firstCell] = qStamp;
+        bfsQueue[qt++] = firstCell;
+        while (qh < qt) {
+          const u = bfsQueue[qh++];
+          const ns = adj[u];
+          for (let j = 0; j < ns.length; j++) {
+            const v = ns[j];
+            if (owner[v] === p) {
+              if (bfsStamp[v] !== qStamp) {
+                bfsStamp[v] = qStamp;
+                bfsQueue[qt++] = v;
+              }
+            } else if (borderStamp[v] !== bStamp2) {
+              borderStamp[v] = bStamp2;
+              border[borderLen++] = v;
+            }
+          }
+        }
+        if (borderLen === 0) continue;
+      }
+
+      const to = border[nextRand() % borderLen];
       const tOwner = owner[to];
 
       if (tOwner === 0) {
@@ -323,10 +450,12 @@ export function fastAutoFightMulti(board, initialOwner, numPlayers, seed, scratc
         for (let j = 0; j < ns.length; j++) {
           if (owner[ns[j]] === p) union(to, ns[j]);
         }
-      } else if (tOwner !== p) {
-        const aSize = size[find(from)];
+      } else {
+        const aSize = size[find(firstCell)];
         const dSize = size[find(to)];
-        scores[aSize >= dSize ? p : tOwner]++;
+        if (aSize >= dSize) {
+          scores[p]++;
+        }
       }
     }
   }
@@ -371,6 +500,9 @@ export function createFeatScratch(n) {
   return {
     compId: new Int16Array(n),
     compSize: new Int16Array(n),
+    compMembers: new Uint8Array(n),
+    compStart: new Int16Array(n),
+    compOwner: new Uint8Array(n),
     queue: new Int16Array(n),
     libStamp: new Int32Array(n),
     stamp: 0,
@@ -405,6 +537,9 @@ export function extractBoardFeatures(board, owner, me, outBuf, scratch) {
   const {
     compId,
     compSize,
+    compMembers,
+    compStart,
+    compOwner,
     queue,
     libStamp,
     seenF1,
@@ -454,6 +589,7 @@ export function extractBoardFeatures(board, owner, me, outBuf, scratch) {
   let oppEdgeStones = 0;
 
   let numComps = 0;
+  let memberPos = 0;
 
   // Pass 1: single-cell stats, connected components, liberties, and distance-1 frontier
   for (let i = 0; i < n; i++) {
@@ -527,8 +663,14 @@ export function extractBoardFeatures(board, owner, me, outBuf, scratch) {
 
     // BFS connected component & liberties
     if (compId[i] !== -1) continue;
+    if (scratch.stamp >= 0x7ffffff0) {
+      libStamp.fill(0);
+      scratch.stamp = 0;
+    }
     const id = numComps++;
     compId[i] = id;
+    compOwner[id] = o;
+    compStart[id] = memberPos;
     let qh = 0;
     let qt = 0;
     queue[qt++] = i;
@@ -538,6 +680,7 @@ export function extractBoardFeatures(board, owner, me, outBuf, scratch) {
 
     while (qh < qt) {
       const u = queue[qh++];
+      compMembers[memberPos++] = u;
       const uns = adj[u];
       for (let j = 0; j < uns.length; j++) {
         const v = uns[j];
@@ -670,8 +813,8 @@ export function extractBoardFeatures(board, owner, me, outBuf, scratch) {
     if (d < 99) oppMinMeSum += d;
   }
 
-  // Exact Per-Area Activation round-1 expansion rate and clash expectation
-  // Each connected area c activates once per round, picking u uniformly from c (1 / compSize[c]).
+  // Exact border-only Per-Area Activation round-1 expansion rate and attacker-only clash expectation.
+  // Keep edge counts (myWinningEdges, oppWinningEdges, tiedEdges) from adjacent opponent edges.
   let myAreaExpandSum = 0;
   let oppAreaExpandSum = 0;
   let myWinClashRate = 0;
@@ -683,46 +826,58 @@ export function extractBoardFeatures(board, owner, me, outBuf, scratch) {
   for (let a = 0; a < myCount; a++) {
     const u = myStones[a];
     const su = compSize[compId[u]];
-    const invArea = 1 / su;
-    const invDeg = 1 / deg[u];
     const uns = adj[u];
-    let empties = 0;
     for (let j = 0; j < uns.length; j++) {
       const v = uns[j];
-      const ov = owner[v];
-      if (ov === 0) {
-        empties++;
-      } else if (ov === opp) {
+      if (owner[v] === opp) {
         const sv = compSize[compId[v]];
-        if (su >= sv) myWinClashRate += invDeg * invArea;
-        else oppWinClashRate += invDeg * invArea;
         if (su > sv) myWinningEdges++;
         else if (sv > su) oppWinningEdges++;
         else tiedEdges++;
       }
     }
-    myAreaExpandSum += empties * invDeg * invArea;
   }
 
-  for (let a = 0; a < oppCount; a++) {
-    const u = oppStones[a];
-    const su = compSize[compId[u]];
-    const invArea = 1 / su;
-    const invDeg = 1 / deg[u];
-    const uns = adj[u];
-    let empties = 0;
-    for (let j = 0; j < uns.length; j++) {
-      const v = uns[j];
-      const ov = owner[v];
-      if (ov === 0) {
-        empties++;
-      } else if (ov === me) {
-        const sv = compSize[compId[v]];
-        if (su >= sv) oppWinClashRate += invDeg * invArea;
-        else myWinClashRate += invDeg * invArea;
+  for (let c = 0; c < numComps; c++) {
+    if (scratch.stamp >= 0x7ffffff0) {
+      libStamp.fill(0);
+      scratch.stamp = 0;
+    }
+    const bStamp = (scratch.stamp = (scratch.stamp + 1) | 0);
+    const o = compOwner[c];
+    const cSize = compSize[c];
+    const start = compStart[c];
+    let borderCount = 0;
+    let emptyCount = 0;
+    let winnableCount = 0;
+
+    for (let m = start; m < start + cSize; m++) {
+      const u = compMembers[m];
+      const uns = adj[u];
+      for (let j = 0; j < uns.length; j++) {
+        const v = uns[j];
+        const ov = owner[v];
+        if (ov !== o && libStamp[v] !== bStamp) {
+          libStamp[v] = bStamp;
+          borderCount++;
+          if (ov === 0) {
+            emptyCount++;
+          } else if (cSize >= compSize[compId[v]]) {
+            winnableCount++;
+          }
+        }
       }
     }
-    oppAreaExpandSum += empties * invDeg * invArea;
+
+    if (borderCount > 0) {
+      if (o === me) {
+        myAreaExpandSum += emptyCount / borderCount;
+        myWinClashRate += winnableCount / borderCount;
+      } else {
+        oppAreaExpandSum += emptyCount / borderCount;
+        oppWinClashRate += winnableCount / borderCount;
+      }
+    }
   }
 
   const myMeanCenter = myCount > 0 ? myDistCenterSum / myCount : radius;

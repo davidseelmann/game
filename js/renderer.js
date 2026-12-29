@@ -761,35 +761,9 @@ export class BoardRenderer {
       effectivePace === 'fast' ? ' is-fast' : effectivePace === 'slow' ? ' is-slow' : '';
 
     while (this.layers.fx.childElementCount >= 28) {
-      const oldestDud =
-        typeof this.layers.fx.querySelector === 'function'
-          ? this.layers.fx.querySelector('.fx-dud-wrap')
-          : null;
-      const toRemove = oldestDud || this.layers.fx.firstChild;
+      const toRemove = this.layers.fx.firstChild;
       if (!toRemove) break;
       this.layers.fx.removeChild(toRemove);
-    }
-
-    if (event.type === 'self') {
-      const pos = this.positions.get(event.toKey) || this.positions.get(event.fromKey);
-      if (!pos) return;
-
-      const wrap = el('g', {
-        class: 'fx-dud-wrap',
-        transform: `translate(${pos.x.toFixed(2)}, ${pos.y.toFixed(2)})`,
-      });
-      wrap.appendChild(
-        el('circle', {
-          class: `fx-dud-circle${paceClass}`,
-          cx: '0',
-          cy: '0',
-          r: (this.drawSize * 0.165).toFixed(2),
-        })
-      );
-      this.layers.fx.appendChild(wrap);
-      const dudCleanupMs = effectivePace === 'fast' ? 210 : effectivePace === 'slow' ? 420 : 300;
-      setTimeout(() => wrap.remove(), dudCleanupMs);
-      return;
     }
 
     if (event.type !== 'clash') return;

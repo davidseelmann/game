@@ -1423,29 +1423,6 @@ select:focus-visible {
   100% { opacity: 0; transform: scale(0.35); }
 }
 
-/* Very small grey circle for dud (self-surrounded) selections */
-.fx-dud-circle {
-  fill: rgba(176, 186, 204, 0.68);
-  stroke: #5f6b80;
-  stroke-width: 1.5;
-  pointer-events: none;
-  animation: dudPulse 280ms ease-out forwards;
-}
-
-.fx-dud-circle.is-slow {
-  animation-duration: 400ms;
-}
-
-.fx-dud-circle.is-fast {
-  animation-duration: 190ms;
-}
-
-@keyframes dudPulse {
-  0% { opacity: 0; transform: scale(0.4); }
-  35% { opacity: 0.9; transform: scale(1.05); }
-  100% { opacity: 0; transform: scale(0.85); }
-}
-
 /* Compact corner FX on/off toggle inside .board-hero */
 .btn-fx-toggle {
   position: absolute;
@@ -2065,20 +2042,15 @@ select:focus-visible {
   color: #d8ffdf;
 }
 
-.ro-dud {
-  background: #3f4e68;
-  color: #c8d6ec;
-}
-
 .ro-clash {
   background: #c9371e;
   color: #fff2a8;
 }
 
-/* Visual Legend Strip (4 Items) */
+/* Visual Legend Strip (3 Items) */
 .rules-legend {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, auto));
+  grid-template-columns: repeat(3, minmax(0, auto));
   align-items: center;
   justify-content: space-between;
   gap: 8px;
@@ -2133,16 +2105,6 @@ select:focus-visible {
   box-shadow: 0 2px 5px rgba(0, 0, 0, 0.55);
   display: grid;
   place-items: center;
-  flex-shrink: 0;
-}
-
-.legend-dud {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 2px solid rgba(190, 204, 228, 0.72);
-  background: rgba(110, 126, 152, 0.42);
-  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
   flex-shrink: 0;
 }
 
@@ -2558,8 +2520,8 @@ kbd {
   .rule-outcome { font-size: 0.72rem; gap: 6px; }
   .ro-tag { min-width: 48px; font-size: 0.62rem; padding: 1px 5px; }
   .rules-legend {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    justify-items: start;
+    grid-template-columns: repeat(3, minmax(0, auto));
+    justify-content: space-between;
     padding: 7px 10px;
     gap: 6px 10px;
   }

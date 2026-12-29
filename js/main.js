@@ -1500,7 +1500,7 @@ function runTickStep() {
       for (let p = 1; p <= numPlayers; p++) {
         if (p !== w) scoringStreak[p] = 0;
       }
-    } else if (ev.type === 'self' && ev.player === 1 && profile.fxPace === 'slow') {
+    } else if (ev.type === 'clash' && !ev.pointWinner && ev.player === 1 && profile.fxPace === 'slow') {
       audio.playGentleBonk();
     }
   }
@@ -1571,7 +1571,7 @@ function runTickStep() {
 
   if (animationsEnabled) {
     if (events.length === 1) {
-      if (lastEvent.type === 'clash' || lastEvent.type === 'self') {
+      if (lastEvent.type === 'clash') {
         renderer.playEventFX(lastEvent, { pace: profile.fxPace });
       } else if (lastEvent.type === 'expand') {
         renderer.playClaimPopFX(lastEvent.toKey, lastEvent.player);
@@ -1596,8 +1596,6 @@ function runTickStep() {
             spawnSparkleBurst(mergePt.x, mergePt.y, { color: '#FFF066', count: 8, spread: 42 });
           }
         }
-      } else if (profile.showDudWhenBatched && lastEvent.type === 'self') {
-        renderer.playEventFX(lastEvent, { pace: profile.fxPace });
       }
     }
   }

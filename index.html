@@ -22,13 +22,13 @@
   <script type="importmap">
     {
       "imports": {
-        "./js/engine.js": "./js/engine.js?v=20261228-2",
-        "./js/ai.js": "./js/ai.js?v=20261228-2",
-        "./js/ai-weights.js": "./js/ai-weights.js?v=20261228-2",
-        "./js/fast-sim.js": "./js/fast-sim.js?v=20261228-2",
+        "./js/engine.js": "./js/engine.js?v=20261229-5",
+        "./js/ai.js": "./js/ai.js?v=20261229-5",
+        "./js/ai-weights.js": "./js/ai-weights.js?v=20261229-5",
+        "./js/fast-sim.js": "./js/fast-sim.js?v=20261229-5",
         "./js/elo.js": "./js/elo.js?v=20261228-2",
         "./js/hex.js": "./js/hex.js?v=20261228-2",
-        "./js/renderer.js": "./js/renderer.js?v=20261229-4",
+        "./js/renderer.js": "./js/renderer.js?v=20261229-5",
         "./js/juice.js": "./js/juice.js?v=20261229-4",
         "./js/config.js": "./js/config.js?v=20261229-4",
         "./js/wardrobe.js": "./js/wardrobe.js?v=20261229-4",
@@ -37,11 +37,11 @@
         "./js/share.js": "./js/share.js?v=20261229-4",
         "./js/achievements.js": "./js/achievements.js?v=20261228-2",
         "./js/prefs.js": "./js/prefs.js?v=20261228-2",
-        "./js/speed.js": "./js/speed.js?v=20261228-2"
+        "./js/speed.js": "./js/speed.js?v=20261229-5"
       }
     }
   </script>
-  <link rel="stylesheet" href="./styles.css?v=20261229-4" />
+  <link rel="stylesheet" href="./styles.css?v=20261229-5" />
 </head>
 <body>
   <!-- Rich Deep Twilight-Slate Tabletop Arena Atmosphere -->
@@ -491,19 +491,15 @@
               </span>
               <div class="rule-card-copy">
                 <strong class="text-stroke">2. Auto-Clash — 1 Action Per Area</strong>
-                <p>Once Prep ends, rounds run automatically. Every round, each separate area gets <em class="hl-aqua">1 random-order action</em>: a random tile inside it targets a random neighbor.</p>
+                <p>Once Prep ends, rounds run automatically. Every round, each separate area gets <em class="hl-aqua">1 random-order action</em>: it targets a random <em class="hl-gold">bordering tile</em> (empty or enemy — no duds).</p>
                 <div class="rule-outcomes">
                   <div class="rule-outcome">
                     <span class="ro-tag ro-expand">Empty</span>
                     <span>Claim tile &amp; grow (touching friendly areas merge).</span>
                   </div>
                   <div class="rule-outcome">
-                    <span class="ro-tag ro-dud">Own</span>
-                    <span>Dud — wasted action, nothing happens.</span>
-                  </div>
-                  <div class="rule-outcome">
                     <span class="ro-tag ro-clash">Enemy</span>
-                    <span>Clash! Bigger area scores <em class="hl-emerald">+1 pt</em> (ties favor attacker; tiles never flip).</span>
+                    <span>Clash! Attacker scores <em class="hl-emerald">+1 pt</em> if its area is larger or tied; unsuccessful attacks score <em class="hl-gold">0 pts</em> (tiles never flip).</span>
                   </div>
                 </div>
               </div>
@@ -520,7 +516,7 @@
               </span>
               <div class="rule-card-copy">
                 <strong class="text-stroke">3. Split vs. Merge Strategy</strong>
-                <p><em class="hl-emerald">More separate areas</em> = more actions per round to grab empty space. <em class="hl-gold">One bigger area</em> = dominates clashes, even when enemies attack into it. Time your merges!</p>
+                <p><em class="hl-emerald">More separate areas</em> = more actions per round to grab empty space. <em class="hl-gold">One bigger area</em> = wins its attacks and blocks smaller enemies from scoring. Time your merges!</p>
               </div>
             </div>
 
@@ -538,7 +534,7 @@
             </div>
           </div>
 
-          <!-- Compact 4-Item Visual Legend -->
+          <!-- Compact 3-Item Visual Legend -->
           <div class="rules-legend" aria-label="Icon legend">
             <div class="legend-item">
               <span class="legend-pip" aria-hidden="true"></span>
@@ -555,10 +551,6 @@
                 </svg>
               </span>
               <span>Clash (+1)</span>
-            </div>
-            <div class="legend-item">
-              <span class="legend-dud" aria-hidden="true"></span>
-              <span>Dud</span>
             </div>
           </div>
         </div>
@@ -935,6 +927,6 @@
   <!-- Dedicated Particle & Flying Star Overlay (DOM fallback) -->
   <div id="fx-overlay" class="fx-overlay" aria-hidden="true"></div>
 
-  <script type="module" src="./js/main.js?v=20261229-4"></script>
+  <script type="module" src="./js/main.js?v=20261229-5"></script>
 </body>
 </html>

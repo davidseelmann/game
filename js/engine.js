@@ -299,10 +299,45 @@ export function countOwnedHexes(state) {
   return counts;
 }
 
+function collectOuterBorder(state, sourceCells, activePlayer) {
+  const seen = new Set();
+  const border = [];
+  for (let i = 0; i < sourceCells.length; i++) {
+    const neighbors = state.neighborMap.get(sourceCells[i]);
+    for (let j = 0; j < neighbors.length; j++) {
+      const nKey = neighbors[j];
+      if (!seen.has(nKey) && state.cells.get(nKey) !== activePlayer) {
+        seen.add(nKey);
+        border.push(nKey);
+      }
+    }
+  }
+  return border;
+}
+
+function collectLiveComponent(state, startKey, activePlayer) {
+  if (state.cells.get(startKey) !== activePlayer) return [];
+  const visited = new Set([startKey]);
+  const queue = [startKey];
+  while (queue.length > 0) {
+    const curr = queue.shift();
+    const neighbors = state.neighborMap.get(curr);
+    for (let i = 0; i < neighbors.length; i++) {
+      const nKey = neighbors[i];
+      if (!visited.has(nKey) && state.cells.get(nKey) === activePlayer) {
+        visited.add(nKey);
+        queue.push(nKey);
+      }
+    }
+  }
+  return Array.from(visited);
+}
+
 /**
  * Executes one auto-fight activation tick using Per-Area Activation.
  * At the start of each round, every separate connected area on the board is
- * snapshotted and queued once in a randomly shuffled order.
+ * snapshotted and queued once in a randomly shuffled order. Each activation
+ * targets a uniformly random cell on the area's outer border (empty or enemy).
  */
 export function stepTick(state, rng = Math.random) {
   if (state.phase !== 'fighting') {
@@ -338,13 +373,33 @@ export function stepTick(state, rng = Math.random) {
 
   const activation = state.activationQueue.shift();
   const activePlayer = activation.player;
-  const ownedKeys = activation.cells;
+  let sourceCells = activation.cells;
+  let borderCells = collectOuterBorder(state, sourceCells, activePlayer);
 
-  const fromKey = ownedKeys[Math.floor(rng() * ownedKeys.length)];
-  const neighbors = state.neighborMap.get(fromKey);
-  const toKey = neighbors[Math.floor(rng() * neighbors.length)];
+  // Same-round merge engulfment fallback: if earlier activations claimed all
+  // non-friendly neighbors of this snapshot, use the live connected component.
+  if (borderCells.length === 0) {
+    sourceCells = collectLiveComponent(state, activation.cells[0], activePlayer);
+    borderCells = collectOuterBorder(state, sourceCells, activePlayer);
+    if (borderCells.length === 0) {
+      return null;
+    }
+  }
+
+  const toKey = borderCells[Math.floor(rng() * borderCells.length)];
+  const sourceSet = new Set(sourceCells);
+  const toNeighbors = state.neighborMap.get(toKey);
+  const fromCandidates = [];
+  for (let i = 0; i < toNeighbors.length; i++) {
+    if (sourceSet.has(toNeighbors[i])) {
+      fromCandidates.push(toNeighbors[i]);
+    }
+  }
+  const fromKey = fromCandidates.length === 1
+    ? fromCandidates[0]
+    : fromCandidates[Math.floor(rng() * fromCandidates.length)];
+
   const targetOwner = state.cells.get(toKey);
-  const defenderPlayer = targetOwner;
 
   state.tick += 1;
 
@@ -352,9 +407,8 @@ export function stepTick(state, rng = Math.random) {
     // Check if claiming this hex merges 2+ existing distinct friendly areas
     const preAreas = computeAreas(state);
     const adjacentFriendlyAreaIds = new Set();
-    const targetNeighbors = state.neighborMap.get(toKey);
-    for (let i = 0; i < targetNeighbors.length; i++) {
-      const nKey = targetNeighbors[i];
+    for (let i = 0; i < toNeighbors.length; i++) {
+      const nKey = toNeighbors[i];
       if (state.cells.get(nKey) === activePlayer) {
         adjacentFriendlyAreaIds.add(preAreas.cellToAreaId.get(nKey));
       }
@@ -388,20 +442,7 @@ export function stepTick(state, rng = Math.random) {
     };
   }
 
-  if (targetOwner === activePlayer) {
-    state.stats.selfMoves += 1;
-    return {
-      type: 'self',
-      player: activePlayer,
-      fromKey,
-      toKey,
-      tick: state.tick,
-      round: state.round,
-      finished: false,
-    };
-  }
-
-  // Clash with opponent area — no tile flipping; larger area gets +1 (ties go to attacker)
+  // Clash with opponent area — no tile flipping; only successful attacks score +1 (ties favor attacker)
   const { cellToAreaId, areas } = computeAreas(state);
   const attackerArea = areas[cellToAreaId.get(fromKey)];
   const defenderArea = areas[cellToAreaId.get(toKey)];
@@ -410,13 +451,15 @@ export function stepTick(state, rng = Math.random) {
 
   const attackerWins = attackerSize >= defenderSize;
   const isTieWin = attackerSize === defenderSize;
-  const pointWinner = attackerWins ? activePlayer : defenderPlayer;
+  const pointWinner = attackerWins ? activePlayer : null;
 
-  state.scores[pointWinner] += 1;
   state.stats.clashes += 1;
-  state.stats.wins[pointWinner] += 1;
-  if (isTieWin) {
-    state.stats.tieWins[pointWinner] += 1;
+  if (attackerWins) {
+    state.scores[activePlayer] += 1;
+    state.stats.wins[activePlayer] += 1;
+    if (isTieWin) {
+      state.stats.tieWins[activePlayer] += 1;
+    }
   }
 
   return {
@@ -426,6 +469,7 @@ export function stepTick(state, rng = Math.random) {
     toKey,
     attackerSize,
     defenderSize,
+    attackerWins,
     pointWinner,
     isTieWin,
     attackerAreaCells: attackerArea.cells,
