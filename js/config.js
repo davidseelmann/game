@@ -7,7 +7,6 @@ export const JUICE_CONFIG = Object.freeze({
     clashMs: 32,
     bigClashMs: 55,
     mergeMs: 42,
-    feverTriggerMs: 65,
     goldenMs: 48,
   }),
 
@@ -16,7 +15,6 @@ export const JUICE_CONFIG = Object.freeze({
     clashTrauma: 0.22,
     bigClashTrauma: 0.36,
     mergeTrauma: 0.30,
-    feverTrauma: 0.48,
     goldenTrauma: 0.32,
     victoryTrauma: 0.42,
     maxOffsetPx: 14,
@@ -45,21 +43,11 @@ export const JUICE_CONFIG = Object.freeze({
     clashCount: 8,
     bigClashCount: 16,
     goldenCount: 24,
-    feverCount: 34,
     victoryCount: 44,
     newBestCount: 38,
   }),
 
   combo: Object.freeze({
-    feverThreshold: 100,
-    placeGain: 14,
-    expandGain: 8,
-    mergeGain: 24,
-    clashWinGain: 16,
-    goldenGain: 30,
-    decayPerSec: 5.5,
-    feverDurationSec: 7.5,
-    feverBonusStars: 2,
     maxCallouts: 6,
     callouts: Object.freeze([
       'GREAT!',
@@ -92,7 +80,6 @@ export const JUICE_CONFIG = Object.freeze({
     clash: 12,
     merge: [14, 24, 18],
     golden: [16, 28, 22, 28, 26],
-    fever: [22, 30, 22, 30, 34],
     star: 16,
   }),
 });

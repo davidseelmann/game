@@ -71,7 +71,7 @@ function createMockCtx2D() {
 
 test('JUICE_CONFIG, THEME_CONFIG, and COSMETICS_CONFIG expose valid presets', () => {
   assert.ok(JUICE_CONFIG.dtMax > 0 && JUICE_CONFIG.dtMax <= 0.05);
-  assert.ok(JUICE_CONFIG.hitstop.clashMs >= 25 && JUICE_CONFIG.hitstop.feverTriggerMs >= 50);
+  assert.ok(JUICE_CONFIG.hitstop.clashMs >= 25 && JUICE_CONFIG.hitstop.bigClashMs >= 50);
   assert.ok(JUICE_CONFIG.controls.tapBufferMs >= 80 && JUICE_CONFIG.controls.tapBufferMs <= 120);
   assert.ok(THEME_ORDER.length >= 5);
   for (const id of THEME_ORDER) {
@@ -156,7 +156,7 @@ test('wardrobe store persists, unlocks, equips, and handles invalid/throwing sto
   assert.equal(saveToyboxStore(s, throwing), false);
 });
 
-test('computeMatchStars always rewards finishing and bonuses for win, golden hexes, and fever', () => {
+test('computeMatchStars always rewards finishing and bonuses for win and golden hexes', () => {
   const loss = computeMatchStars({ winner: 2, myScore: 5, maxOppScore: 40 });
   assert.equal(loss.ratingStars, 1);
   assert.ok(loss.totalEarned >= 2);
@@ -166,12 +166,10 @@ test('computeMatchStars always rewards finishing and bonuses for win, golden hex
     myScore: 45,
     maxOppScore: 20,
     goldenClaimed: 2,
-    feverCount: 1,
   });
   assert.equal(bigWin.ratingStars, 3);
   assert.equal(bigWin.goldenBonus, 2 * JUICE_CONFIG.goldenHex.bonusStars);
-  assert.equal(bigWin.feverBonus, JUICE_CONFIG.combo.feverBonusStars);
-  assert.equal(bigWin.totalEarned, 3 + 3 + 6 + 2);
+  assert.equal(bigWin.totalEarned, 3 + 3 + 6);
 });
 
 test('buildMascotSVG includes blinking eyes, happy eyes, and P1 cosmetics', () => {
@@ -194,9 +192,8 @@ test('audio pentatonic frequencies escalate strictly and ToyboxAudio is headless
     audio.playButtonDown();
     audio.playPlace(2);
     audio.playMerge();
-    audio.playClashWin(4, true);
+    audio.playClashWin(4);
     audio.playGoldenCollect();
-    audio.playFeverStart();
     audio.playStarReveal(2);
     audio.playRoundEnd(true);
     audio.destroy();

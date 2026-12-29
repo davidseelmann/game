@@ -186,7 +186,6 @@ export function computeMatchStars({
   myScore = 0,
   maxOppScore = 0,
   goldenClaimed = 0,
-  feverCount = 0,
 } = {}) {
   const isLocal2P = mode === 'local-2p';
   const won = isLocal2P ? winner === 1 || winner === 2 : winner === 1;
@@ -206,14 +205,12 @@ export function computeMatchStars({
 
   const winBonus = won ? 3 : draw ? 2 : 1;
   const goldenBonus = Math.max(0, Math.floor(goldenClaimed)) * JUICE_CONFIG.goldenHex.bonusStars;
-  const feverBonus = Math.max(0, Math.floor(feverCount)) * JUICE_CONFIG.combo.feverBonusStars;
-  const totalEarned = ratingStars + winBonus + goldenBonus + feverBonus;
+  const totalEarned = ratingStars + winBonus + goldenBonus;
 
   return {
     ratingStars,
     winBonus,
     goldenBonus,
-    feverBonus,
     totalEarned,
   };
 }
@@ -300,7 +297,7 @@ export function buildMascotSVG(player = 1, { cosmeticId = 'none', theme = null, 
         <ellipse class="mascot-lid" cx="22.5" cy="29.5" rx="5.2" ry="5.7" fill="${bodyOuter}" stroke="#161214" stroke-width="2.1"/>
         <ellipse class="mascot-lid" cx="37.5" cy="29.5" rx="5.2" ry="5.7" fill="${bodyOuter}" stroke="#161214" stroke-width="2.1"/>
       </g>
-      <!-- Happy crescent eyes (wins / fever) -->
+      <!-- Happy crescent eyes (wins) -->
       <g class="mascot-eyes-happy">
         <path d="M18 31C19.6 26.2 25.4 26.2 27 31" stroke="#161214" stroke-width="3" stroke-linecap="round"/>
         <path d="M33 31C34.6 26.2 40.4 26.2 42 31" stroke="#161214" stroke-width="3" stroke-linecap="round"/>

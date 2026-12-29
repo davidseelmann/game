@@ -126,10 +126,6 @@ const dom = {
   achCount: document.getElementById('ach-count'),
   achBadge: document.getElementById('ach-badge'),
 
-  feverBar: document.getElementById('fever-bar'),
-  feverFill: document.getElementById('fever-fill'),
-  feverLabel: document.getElementById('fever-label'),
-
   vsBadge: document.getElementById('vs-badge'),
   flankP1: document.getElementById('flank-p1'),
   flankP2: document.getElementById('flank-p2'),
@@ -328,11 +324,6 @@ let lastOrbTimeByPlayer = { 1: 0, 2: 0, 3: 0 };
 let lastFloaterTimeByPlayer = { 1: 0, 2: 0, 3: 0 };
 let goldenHexKeys = new Set();
 let goldenClaimedCount = 0;
-let feverValue = 0;
-let feverActive = false;
-let feverCount = 0;
-let feverRemainingSec = 0;
-let feverInterval = null;
 let lastMatchReward = null;
 let lastIsNewBest = false;
 let comboAudioStep = 0;
@@ -777,7 +768,6 @@ function checkGoldenClaim(key, player) {
     vfx.addTrauma(JUICE_CONFIG.shake.goldenTrauma);
     vfx.zoomPunch(0.022);
     mascotAnimator.setMood('happy', 900, '.mascot-p1');
-    addFever(JUICE_CONFIG.combo.goldenGain);
     if (pt) {
       vfx.spawnRing(pt.x, pt.y, { color: '#FFF066', maxR: 72, lineWidth: 7, duration: 0.44 });
       vfx.spawnBurst(pt.x, pt.y, { color: '#FFE04A', count: JUICE_CONFIG.particles.goldenCount, spread: 210, rainbow: true });
@@ -792,87 +782,6 @@ function checkGoldenClaim(key, player) {
   return true;
 }
 
-function syncFeverUI() {
-  if (dom.feverFill) {
-    const pct = feverActive
-      ? Math.max(0, (feverRemainingSec / JUICE_CONFIG.combo.feverDurationSec) * 100)
-      : Math.max(0, Math.min(100, (feverValue / JUICE_CONFIG.combo.feverThreshold) * 100));
-    dom.feverFill.style.width = `${pct.toFixed(1)}%`;
-  }
-  if (dom.feverBar) {
-    dom.feverBar.classList.toggle('is-fever', feverActive);
-  }
-  if (dom.feverLabel) {
-    dom.feverLabel.textContent = feverActive ? 'RAINBOW x2!' : 'FEVER';
-  }
-}
-
-function stopFever() {
-  feverActive = false;
-  feverRemainingSec = 0;
-  feverValue = 0;
-  if (feverInterval !== null) {
-    clearInterval(feverInterval);
-    feverInterval = null;
-  }
-  vfx.setFever(false);
-  audio.stopFeverLoop();
-  syncFeverUI();
-}
-
-function triggerFeverMode() {
-  if (feverActive) {
-    feverRemainingSec = JUICE_CONFIG.combo.feverDurationSec;
-    return;
-  }
-  feverActive = true;
-  feverCount += 1;
-  feverValue = JUICE_CONFIG.combo.feverThreshold;
-  feverRemainingSec = JUICE_CONFIG.combo.feverDurationSec;
-  vfx.setFever(true);
-  vfx.triggerHitstop(JUICE_CONFIG.hitstop.feverTriggerMs);
-  vfx.addTrauma(JUICE_CONFIG.shake.feverTrauma);
-  vfx.zoomPunch(0.036);
-  audio.playFeverStart();
-  if (!isPaused) audio.startFeverLoop();
-  mascotAnimator.setMood('happy', 1500, '.mascot-p1');
-
-  if (dom.hexBoard) {
-    const r = dom.hexBoard.getBoundingClientRect();
-    const cx = r.left + r.width / 2;
-    const cy = r.top + r.height * 0.44;
-    vfx.spawnConfetti(cx, cy, { count: JUICE_CONFIG.particles.feverCount, rainbow: true });
-    vfx.spawnPopup(cx, cy, 'RAINBOW FEVER!', { color: '#FFF066', size: 28, duration: 1.05, vy: -52 });
-  }
-
-  if (feverInterval !== null) clearInterval(feverInterval);
-  feverInterval = setInterval(() => {
-    if (isPaused || (typeof document !== 'undefined' && document.hidden)) return;
-    if (feverActive) {
-      feverRemainingSec = Math.max(0, feverRemainingSec - 0.1);
-      if (feverRemainingSec <= 0) stopFever();
-    } else if (feverValue > 0 && state && state.phase === 'fighting') {
-      feverValue = Math.max(0, feverValue - JUICE_CONFIG.combo.decayPerSec * 0.1);
-    }
-    syncFeverUI();
-  }, 100);
-  syncFeverUI();
-}
-
-function addFever(amount) {
-  if (!Number.isFinite(amount) || amount <= 0) return;
-  if (feverActive) {
-    feverRemainingSec = Math.min(JUICE_CONFIG.combo.feverDurationSec, feverRemainingSec + 0.35);
-    syncFeverUI();
-    return;
-  }
-  feverValue = Math.min(JUICE_CONFIG.combo.feverThreshold, feverValue + amount);
-  syncFeverUI();
-  if (feverValue >= JUICE_CONFIG.combo.feverThreshold) {
-    triggerFeverMode();
-  }
-}
-
 function clearStarRevealTimers() {
   for (const id of starRevealTimers) clearTimeout(id);
   starRevealTimers = [];
@@ -885,7 +794,6 @@ function triggerPlacementJuice(key, player) {
   const color = (PLAYER_COLORS[player] || PLAYER_COLORS[1]).spark;
   audio.playPlace(comboAudioStep++);
   vfx.addTrauma(JUICE_CONFIG.shake.placeTrauma);
-  if (player === 1) addFever(JUICE_CONFIG.combo.placeGain);
   if (pt) {
     mascotAnimator.lookAt(pt.x, pt.y);
     mascotAnimator.setMood('surprised', 260, `.mascot-p${player}`);
@@ -903,7 +811,6 @@ function triggerPlacementJuice(key, player) {
 function triggerVictoryCelebration() {
   if (celebratedFinish || !state || state.phase !== 'finished') return;
   celebratedFinish = true;
-  stopFever();
 
   const isLocal2P = state.mode === 'local-2p';
   const isPlayerVictory =
@@ -1145,7 +1052,6 @@ function resetLiveScoreJuice() {
 function startNewGame() {
   clearTimers();
   clearStarRevealTimers();
-  stopFever();
   speedController.reset();
   isPaused = false;
   isAIThinking = false;
@@ -1197,7 +1103,6 @@ function startReplay() {
 
   clearTimers();
   clearStarRevealTimers();
-  stopFever();
   speedController.reset();
   isReplayMode = true;
   isPaused = false;
@@ -1292,7 +1197,6 @@ function recordMatchCompletionIfNeeded() {
     myScore,
     maxOppScore,
     goldenClaimed: goldenClaimedCount,
-    feverCount,
   });
   addStars(toyboxStore, lastMatchReward.totalEarned);
   lastIsNewBest = recordBestScore(toyboxStore, myScore);
@@ -1482,7 +1386,6 @@ function runTickStep() {
   for (const ev of events) {
     if (ev.type === 'expand') {
       if (ev.player === 1) {
-        addFever(ev.merged ? JUICE_CONFIG.combo.mergeGain : JUICE_CONFIG.combo.expandGain);
         audio.playExpand(comboAudioStep++);
       }
       if (ev.merged) {
@@ -1504,9 +1407,6 @@ function runTickStep() {
       for (let p = 1; p <= numPlayers; p++) {
         if (p !== w) scoringStreak[p] = 0;
       }
-      if (w === 1) {
-        addFever(JUICE_CONFIG.combo.clashWinGain);
-      }
     } else if (ev.type === 'self' && ev.player === 1 && profile.fxPace === 'slow') {
       audio.playGentleBonk();
     }
@@ -1524,7 +1424,7 @@ function runTickStep() {
     if (isBig) bigScorePlayers.add(p);
 
     if (p === 1 || isBig) {
-      audio.playClashWin(comboAudioStep++, feverActive);
+      audio.playClashWin(comboAudioStep++);
       if (isBig) {
         vfx.triggerHitstop(JUICE_CONFIG.hitstop.bigClashMs);
         vfx.addTrauma(JUICE_CONFIG.shake.bigClashTrauma);
@@ -2016,14 +1916,12 @@ function togglePause() {
   isPaused = !isPaused;
   if (isPaused) {
     handleAchievementEvent('use_pause');
-    audio.stopFeverLoop();
     if (tickTimer !== null) {
       clearTimeout(tickTimer);
       tickTimer = null;
     }
     syncUI();
   } else {
-    if (feverActive) audio.startFeverLoop();
     syncUI();
     scheduleNextTick(50);
   }
@@ -2270,7 +2168,6 @@ function toggleSound() {
   syncSoundAndHapticsUI();
   if (!toyboxStore.soundMuted) {
     audio.playButtonUp();
-    if (feverActive && !isPaused) audio.startFeverLoop();
   }
 }
 
@@ -2286,7 +2183,7 @@ function dismissTitleOverlay() {
   if (titleDismissed) return;
   titleDismissed = true;
   audio.unlock();
-  audio.playFeverStart();
+  audio.playUnlock();
   if (dom.btnTitlePlay) {
     const r = dom.btnTitlePlay.getBoundingClientRect();
     vfx.spawnConfetti(r.left + r.width / 2, r.top + r.height / 2, { count: 28, rainbow: true });
@@ -2477,7 +2374,6 @@ dom.selectSize.value = initialPrefs.preset;
 applyActiveThemeAndCosmetic();
 syncSoundAndHapticsUI();
 syncToyboxStarsUI();
-syncFeverUI();
 syncFxToggleUI();
 syncAchievementHeader();
 if (dom.rulesBadge && hasSeenRules()) {

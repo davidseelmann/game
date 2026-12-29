@@ -33,8 +33,6 @@ export class ToyboxAudio {
     this.hapticsEnabled = hapticsEnabled !== false;
     this.ctx = null;
     this.masterGain = null;
-    this.feverTimer = null;
-    this.feverStep = 0;
     this.unlocked = false;
 
     this._onUnlock = () => this.unlock();
@@ -81,7 +79,6 @@ export class ToyboxAudio {
   setMuted(muted) {
     this.muted = Boolean(muted);
     if (this.muted) {
-      this.stopFeverLoop();
       if (this.masterGain && this.ctx) {
         this.masterGain.gain.setTargetAtTime(0, this.ctx.currentTime, 0.02);
       }
@@ -98,7 +95,6 @@ export class ToyboxAudio {
   _handleVisibility() {
     if (!this.ctx || typeof document === 'undefined') return;
     if (document.hidden) {
-      this.stopFeverLoop();
       if (this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
         this.ctx.suspend().catch(() => {});
       }
@@ -180,14 +176,11 @@ export class ToyboxAudio {
     this.haptic('merge');
   }
 
-  playClashWin(step = 0, isFever = false) {
-    const baseIdx = isFever ? Math.min(13, 7 + (step % 7)) : Math.min(11, 5 + (step % 7));
+  playClashWin(step = 0) {
+    const baseIdx = Math.min(11, 5 + (step % 7));
     const f = getPentatonicFreq(baseIdx);
     this._tone({ freq: 185, endFreq: 95, type: 'triangle', gain: 0.12, attack: 0.003, decay: 0.07 });
-    this._tone({ freq: f, type: isFever ? 'triangle' : 'sine', gain: 0.16, attack: 0.005, decay: 0.15 });
-    if (isFever) {
-      this._tone({ freq: f * 1.5, type: 'sine', gain: 0.09, attack: 0.005, decay: 0.13, delay: 0.025 });
-    }
+    this._tone({ freq: f, type: 'sine', gain: 0.16, attack: 0.005, decay: 0.15 });
     this.haptic('clash');
   }
 
@@ -202,36 +195,6 @@ export class ToyboxAudio {
       this._tone({ freq: hz, type: 'sine', gain: 0.16, attack: 0.006, decay: 0.28, delay: i * 0.05 });
     });
     this.haptic('golden');
-  }
-
-  playFeverStart() {
-    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51];
-    notes.forEach((hz, i) => {
-      this._tone({ freq: hz, type: 'triangle', gain: 0.17, attack: 0.006, decay: 0.26, delay: i * 0.045 });
-    });
-    this.haptic('fever');
-  }
-
-  startFeverLoop() {
-    if (this.feverTimer !== null || this.muted) return;
-    const pattern = [0, 2, 4, 2, 5, 4, 7, 4];
-    this.feverStep = 0;
-    this.feverTimer = setInterval(() => {
-      if (this.muted || (typeof document !== 'undefined' && document.hidden)) return;
-      const note = getPentatonicFreq(5 + pattern[this.feverStep % pattern.length]);
-      this._tone({ freq: note, type: 'sine', gain: 0.055, attack: 0.005, decay: 0.11 });
-      if (this.feverStep % 2 === 0) {
-        this._tone({ freq: 130.81, endFreq: 75, type: 'triangle', gain: 0.06, attack: 0.004, decay: 0.07 });
-      }
-      this.feverStep += 1;
-    }, 220);
-  }
-
-  stopFeverLoop() {
-    if (this.feverTimer !== null) {
-      clearInterval(this.feverTimer);
-      this.feverTimer = null;
-    }
   }
 
   playStarReveal(starIndex = 0) {
@@ -265,7 +228,6 @@ export class ToyboxAudio {
   }
 
   destroy() {
-    this.stopFeverLoop();
     if (typeof window !== 'undefined') {
       window.removeEventListener('pointerdown', this._onUnlock);
       window.removeEventListener('touchstart', this._onUnlock);

@@ -1,5 +1,5 @@
 // Zero-GC procedural background texture caching, object-pooled VFX canvas engine,
-// damped spring physics, hitstop freeze frames, trauma camera shake, and Fever shimmer.
+// damped spring physics, hitstop freeze frames, and trauma camera shake.
 
 import { JUICE_CONFIG, getTheme } from './config.js';
 
@@ -68,7 +68,6 @@ export class ToyboxVFX {
     this.kickX = 0;
     this.kickY = 0;
     this.zoomSpring = new Spring1D(0, JUICE_CONFIG.spring.zoom);
-    this.feverActive = false;
     this.rainbowTrailEnabled = false;
     this.reducedMotion = Boolean(
       typeof window !== 'undefined' &&
@@ -197,10 +196,6 @@ export class ToyboxVFX {
     if (!theme) return;
     this.theme = theme;
     this._rebuildPatternCache();
-  }
-
-  setFever(active) {
-    this.feverActive = Boolean(active);
   }
 
   setRainbowTrail(enabled) {
@@ -408,7 +403,7 @@ export class ToyboxVFX {
 
   spawnBurst(x, y, { color = '#FFF066', count = 10, spread = 160, rainbow = false, speedLines = false } = {}) {
     if (this.reducedMotion || !Number.isFinite(x) || !Number.isFinite(y)) return;
-    const useRainbow = rainbow || this.feverActive || this.rainbowTrailEnabled;
+    const useRainbow = rainbow || this.rainbowTrailEnabled;
     const baseColors = [color, '#FFFFFF', '#FFF066'];
 
     for (let i = 0; i < count; i++) {
@@ -514,7 +509,7 @@ export class ToyboxVFX {
     o.rot = 0;
     o.icon = icon;
     o.color = color;
-    o.rainbow = this.feverActive || this.rainbowTrailEnabled;
+    o.rainbow = this.rainbowTrailEnabled;
     o.onArrive = onArrive;
     o.trailCount = 0;
   }
@@ -582,15 +577,14 @@ export class ToyboxVFX {
   }
 
   _updateCloudsAndMotes(dt) {
-    const speedMult = this.feverActive ? 2.4 : 1;
     for (let i = 0; i < this.clouds.length; i++) {
       const c = this.clouds[i];
-      c.x += c.speed * speedMult * dt;
+      c.x += c.speed * dt;
       if (c.x > 1.18) c.x = -0.18;
     }
     for (let i = 0; i < this.motes.length; i++) {
       const m = this.motes[i];
-      m.y -= m.vy * speedMult * dt;
+      m.y -= m.vy * dt;
       m.x += Math.sin(this.time * 0.8 + m.phase) * m.vx * dt;
       if (m.y < -0.04) {
         m.y = 1.04;
@@ -692,10 +686,10 @@ export class ToyboxVFX {
     // Subtle rotating sunburst rays
     ctx.save();
     ctx.translate(w * 0.5, h * 0.52);
-    ctx.rotate(this.time * (this.feverActive ? 0.14 : 0.03));
+    ctx.rotate(this.time * 0.03);
     const maxR = Math.max(w, h) * 0.9;
     const rays = 14;
-    ctx.fillStyle = this.feverActive ? 'rgba(255, 232, 128, 0.055)' : 'rgba(255, 255, 255, 0.024)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.024)';
     for (let i = 0; i < rays; i++) {
       const a0 = (Math.PI * 2 * i) / rays;
       const a1 = a0 + Math.PI / (rays * 2.2);
@@ -736,8 +730,8 @@ export class ToyboxVFX {
     for (let i = 0; i < this.motes.length; i++) {
       const m = this.motes[i];
       const alpha = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(this.time * m.twinkle + m.phase));
-      ctx.globalAlpha = alpha * (this.feverActive ? 0.95 : 0.65);
-      ctx.fillStyle = this.feverActive ? RAINBOW_COLORS[i % RAINBOW_COLORS.length] : this.theme.moteColor;
+      ctx.globalAlpha = alpha * 0.65;
+      ctx.fillStyle = this.theme.moteColor;
       ctx.beginPath();
       ctx.arc(m.x * w, m.y * h, m.r, 0, Math.PI * 2);
       ctx.fill();
@@ -767,27 +761,6 @@ export class ToyboxVFX {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.clearRect(0, 0, this.vfxCanvas.width, this.vfxCanvas.height);
     ctx.scale(this.dpr, this.dpr);
-
-    // Rainbow Fever border shimmer
-    if (this.feverActive && !this.reducedMotion) {
-      const w = this.width;
-      const h = this.height;
-      const grad = ctx.createLinearGradient(
-        Math.cos(this.time * 1.7) * w * 0.5 + w * 0.5,
-        0,
-        Math.sin(this.time * 1.7) * w * 0.5 + w * 0.5,
-        h
-      );
-      for (let i = 0; i < RAINBOW_COLORS.length; i++) {
-        grad.addColorStop(i / (RAINBOW_COLORS.length - 1), RAINBOW_COLORS[(i + Math.floor(this.time * 6)) % RAINBOW_COLORS.length]);
-      }
-      ctx.save();
-      ctx.globalAlpha = 0.65 + 0.25 * Math.sin(this.time * 9);
-      ctx.strokeStyle = grad;
-      ctx.lineWidth = 10;
-      ctx.strokeRect(5, 5, w - 10, h - 10);
-      ctx.restore();
-    }
 
     // Shockwave rings
     for (let i = 0; i < this.rings.length; i++) {
