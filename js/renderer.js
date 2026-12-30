@@ -369,10 +369,10 @@ export class BoardRenderer {
       }
     }
 
-    const trayRadius = maxX + this.hexSize * 0.86;
-    const bedRadius = maxX + this.hexSize * 0.42;
-    const lipDepth = 15;
-    const trayPad = trayRadius * 0.05;
+    const trayRadius = maxX + this.hexSize * 0.62;
+    const bedRadius = maxX + this.hexSize * 0.28;
+    const lipDepth = 12;
+    const trayPad = trayRadius * 0.016;
     const vbHalfW = trayRadius + trayPad;
     const vbHalfH = trayRadius * (SQRT3 / 2) + trayPad + lipDepth * 0.52;
 
@@ -393,11 +393,11 @@ export class BoardRenderer {
       }),
       el('polygon', {
         class: 'tray-gold-rim',
-        points: flatTopHexPoints(0, 0, trayRadius - 5),
+        points: flatTopHexPoints(0, 0, trayRadius - 4.5),
       }),
       el('polygon', {
         class: 'tray-bevel',
-        points: flatTopHexPoints(0, 0, trayRadius - 8),
+        points: flatTopHexPoints(0, 0, trayRadius - 7.5),
       }),
       el('polygon', {
         class: 'tray-bed',
@@ -406,26 +406,28 @@ export class BoardRenderer {
     );
 
     const rivetRing = (trayRadius + bedRadius) / 2;
+    const rimR = state.radius === 5 ? 4.8 : 5.6;
+    const rivetR = state.radius === 5 ? 3.2 : 3.8;
     for (const v of flatTopHexVertices(0, 0, rivetRing)) {
       this.layers.tray.append(
         el('circle', {
           class: 'tray-rivet-rim',
           cx: v.x.toFixed(1),
           cy: v.y.toFixed(1),
-          r: '7.4',
+          r: rimR.toFixed(1),
         }),
         el('circle', {
           class: 'tray-rivet',
           cx: v.x.toFixed(1),
           cy: v.y.toFixed(1),
-          r: '5.1',
+          r: rivetR.toFixed(1),
         }),
         el('circle', {
-          cx: (v.x - 1.4).toFixed(1),
-          cy: (v.y - 1.6).toFixed(1),
-          r: '1.5',
+          cx: (v.x - 1.0).toFixed(1),
+          cy: (v.y - 1.1).toFixed(1),
+          r: '1.1',
           fill: '#FFFDE6',
-          opacity: '0.9',
+          opacity: '0.88',
         })
       );
     }
@@ -469,10 +471,10 @@ export class BoardRenderer {
 
       const preview = el('polygon', {
         class: 'preview-stone',
-        points: diamondPoints(pos.x, pos.y, drawSize * 0.32),
+        points: hexPolygonPoints(pos.x, pos.y, drawSize * 0.30),
         fill: '#FF9457',
         stroke: '#14161F',
-        'stroke-width': '2',
+        'stroke-width': '1.6',
         'stroke-linejoin': 'round',
       });
 
@@ -488,6 +490,44 @@ export class BoardRenderer {
     }
   }
 
+  _pickAreaBadgeKey(area, state) {
+    if (!area || !Array.isArray(area.cells) || area.cells.length === 0) {
+      return area?.labelKey || null;
+    }
+    let sumX = 0;
+    let sumY = 0;
+    let count = 0;
+    const nonSeed = [];
+    for (let i = 0; i < area.cells.length; i++) {
+      const k = area.cells[i];
+      const pos = this.positions.get(k);
+      if (!pos) continue;
+      sumX += pos.x;
+      sumY += pos.y;
+      count += 1;
+      if (!state.seedKeys.has(k)) nonSeed.push(k);
+    }
+    if (count === 0) return area.labelKey || area.cells[0];
+    const avgX = sumX / count;
+    const avgY = sumY / count;
+    const pool = nonSeed.length > 0 ? nonSeed : area.cells;
+    let bestKey = pool[0];
+    let bestDistSq = Infinity;
+    for (let i = 0; i < pool.length; i++) {
+      const k = pool[i];
+      const pos = this.positions.get(k);
+      if (!pos) continue;
+      const dx = pos.x - avgX;
+      const dy = pos.y - avgY;
+      const dSq = dx * dx + dy * dy;
+      if (dSq < bestDistSq) {
+        bestDistSq = dSq;
+        bestKey = k;
+      }
+    }
+    return bestKey;
+  }
+
   render(state, areasInfo, { interactive = false, bounceAreaKeys = null } = {}) {
     if (this.currentRadius !== state.radius) {
       this.initBoard(state);
@@ -500,12 +540,13 @@ export class BoardRenderer {
       this.setAimedHex(null);
     }
 
+    const th = this.activeTheme;
     const previewColor =
       state.currentPlayer === 1
-        ? '#FF8B4D'
+        ? (th?.p1?.grad?.[0] || '#FF8B4D')
         : state.currentPlayer === 2
-          ? '#5CEBFF'
-          : '#7CFF5B';
+          ? (th?.p2?.grad?.[0] || '#5CEBFF')
+          : (th?.p3?.grad?.[0] || '#7CFF5B');
 
     for (const [key, owner] of state.cells.entries()) {
       const node = this.tileNodes.get(key);
@@ -600,64 +641,78 @@ export class BoardRenderer {
       }
     }
 
-    // Glowing multi-faceted mini-gem seed markers
+    // Compute collision-free area badge positions first so seed markers never collide underneath.
+    const badgePlacements = [];
+    const badgeCoveredKeys = new Set();
+    if (areasInfo && areasInfo.areas.length > 0) {
+      for (const area of areasInfo.areas) {
+        if (area.size < 2 && state.phase !== 'finished') continue;
+        const badgeKey = this._pickAreaBadgeKey(area, state);
+        if (!badgeKey || !this.positions.has(badgeKey)) continue;
+        badgePlacements.push({ area, badgeKey });
+        badgeCoveredKeys.add(badgeKey);
+      }
+    }
+
+    // Tactile recessed hex-core seed emblems (matching beveled hex tiles)
     this.layers.stones.innerHTML = '';
-    const outerR = Math.max(7.6, this.drawSize * 0.31);
-    const facetR = outerR * 0.56;
+    const wellR = Math.max(8.2, this.drawSize * 0.34);
+    const coreR = wellR * 0.68;
+    const facetR = coreR * 0.78;
     for (const key of state.seedKeys) {
+      if (badgeCoveredKeys.has(key)) continue;
       const owner = state.cells.get(key);
       if (owner === null) continue;
       const pos = this.positions.get(key);
-      const g = el('g');
+      const g = el('g', { class: `seed-emblem is-p${owner}` });
       g.append(
-        el('circle', {
-          class: `seed-halo is-p${owner}`,
-          cx: pos.x.toFixed(2),
-          cy: pos.y.toFixed(2),
-          r: (outerR * 1.25).toFixed(2),
+        el('polygon', {
+          class: `seed-well is-p${owner}`,
+          points: hexPolygonPoints(pos.x, pos.y, wellR),
         }),
         el('polygon', {
-          class: `seed-diamond-outer is-p${owner}`,
-          points: diamondPoints(pos.x, pos.y, outerR),
+          class: 'seed-well-rim',
+          points: hexPolygonPoints(pos.x, pos.y + 0.7, wellR),
+        }),
+        el('polygon', {
+          class: `seed-core is-p${owner}`,
+          points: hexPolygonPoints(pos.x, pos.y, coreR),
         }),
         el('polygon', {
           class: 'seed-facet',
-          points: `${pos.x.toFixed(2)},${(pos.y - outerR + 1.4).toFixed(2)} ${(pos.x + facetR).toFixed(2)},${pos.y.toFixed(2)} ${pos.x.toFixed(2)},${(pos.y - facetR * 0.25).toFixed(2)} ${(pos.x - facetR).toFixed(2)},${pos.y.toFixed(2)}`,
+          points: `${pos.x.toFixed(2)},${(pos.y - facetR).toFixed(2)} ${(pos.x + facetR * 0.866).toFixed(2)},${(pos.y - facetR * 0.5).toFixed(2)} ${pos.x.toFixed(2)},${(pos.y - facetR * 0.08).toFixed(2)} ${(pos.x - facetR * 0.866).toFixed(2)},${(pos.y - facetR * 0.5).toFixed(2)}`,
         }),
         el('circle', {
           class: 'seed-glint',
-          cx: (pos.x - outerR * 0.22).toFixed(2),
-          cy: (pos.y - outerR * 0.34).toFixed(2),
-          r: (outerR * 0.19).toFixed(2),
+          cx: (pos.x - coreR * 0.24).toFixed(2),
+          cy: (pos.y - coreR * 0.36).toFixed(2),
+          r: Math.max(1.1, coreR * 0.17).toFixed(2),
         })
       );
       this.layers.stones.appendChild(g);
     }
 
-    // Floating, glossy, dynamically scaled territory count medallions with player-colored outer rims
+    // Floating, glossy, dynamically scaled territory count medallions centered on collision-free tiles
     this.layers.labels.innerHTML = '';
-    if (areasInfo && areasInfo.areas.length > 0) {
+    if (badgePlacements.length > 0) {
       const baseFontSize = state.radius === 5 ? 13.5 : 15;
       const baseR = state.radius === 5 ? 13 : 14.5;
-      for (const area of areasInfo.areas) {
-        if (area.size < 2 && state.phase !== 'finished') continue;
-        const pos = this.positions.get(area.labelKey);
+      for (const { area, badgeKey } of badgePlacements) {
+        const pos = this.positions.get(badgeKey);
         if (!pos) continue;
-        const isSeed = state.seedKeys.has(area.labelKey);
-        const offsetY = isSeed ? -this.drawSize * 0.44 : 0;
 
         const labelText = String(area.size);
         const sizeBoost = Math.min(0.32, Math.log2(Math.max(1, area.size)) * 0.06);
         const digitPad = labelText.length >= 2 ? 2.2 : 0;
         const badgeR = (baseR + digitPad) * (0.94 + sizeBoost * 0.72);
         const fontSize = baseFontSize * (0.96 + sizeBoost * 0.42);
-        const cy = pos.y + offsetY;
         const shouldBounce =
           bounceAreaKeys && area.cells.some((cellKey) => bounceAreaKeys.has(cellKey));
 
         const wrap = el('g', {
           class: 'area-badge',
-          transform: `translate(${pos.x.toFixed(2)}, ${cy.toFixed(2)})`,
+          'data-key': badgeKey,
+          transform: `translate(${pos.x.toFixed(2)}, ${pos.y.toFixed(2)})`,
           filter: 'url(#badge-shadow)',
         });
         const inner = el('g', {

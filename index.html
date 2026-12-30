@@ -28,20 +28,20 @@
         "./js/fast-sim.js": "./js/fast-sim.js?v=20261229-5",
         "./js/elo.js": "./js/elo.js?v=20261228-2",
         "./js/hex.js": "./js/hex.js?v=20261228-2",
-        "./js/renderer.js": "./js/renderer.js?v=20261229-5",
+        "./js/renderer.js": "./js/renderer.js?v=20261230-1",
         "./js/juice.js": "./js/juice.js?v=20261229-4",
         "./js/config.js": "./js/config.js?v=20261229-4",
-        "./js/wardrobe.js": "./js/wardrobe.js?v=20261229-4",
+        "./js/wardrobe.js": "./js/wardrobe.js?v=20261230-1",
         "./js/vfx-engine.js": "./js/vfx-engine.js?v=20261229-4",
         "./js/audio.js": "./js/audio.js?v=20261229-4",
-        "./js/share.js": "./js/share.js?v=20261229-4",
+        "./js/share.js": "./js/share.js?v=20261230-1",
         "./js/achievements.js": "./js/achievements.js?v=20261228-2",
         "./js/prefs.js": "./js/prefs.js?v=20261228-2",
         "./js/speed.js": "./js/speed.js?v=20261229-5"
       }
     }
   </script>
-  <link rel="stylesheet" href="./styles.css?v=20261229-5" />
+  <link rel="stylesheet" href="./styles.css?v=20261230-2" />
 </head>
 <body>
   <!-- Rich Deep Twilight-Slate Tabletop Arena Atmosphere -->
@@ -103,7 +103,7 @@
           <span id="elo-delta-p1" class="elo-delta" hidden></span>
         </div>
 
-        <button id="btn-wardrobe" class="btn-juicy btn-gold-pill btn-wardrobe-top" type="button" aria-label="Star Store">
+        <button id="btn-wardrobe" class="btn-juicy btn-gold-pill btn-wardrobe-top topbar-meta-btn" type="button" aria-label="Star Store">
           <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
           <span class="wardrobe-star-icon" aria-hidden="true">⭐</span>
           <span id="toybox-stars-count" class="btn-label text-stroke">0</span>
@@ -113,19 +113,19 @@
 
       <!-- Lean Right Utility Icons -->
       <nav class="topbar-controls" aria-label="Game controls">
-        <button id="btn-achievements" class="btn-juicy btn-amber btn-ach-top" type="button" aria-label="Achievements">
+        <button id="btn-achievements" class="btn-juicy btn-amber btn-ach-top topbar-meta-btn" type="button" aria-label="Achievements">
           <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
           <svg class="ach-top-svg" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
-            <path d="M7 4H17V10.5C17 13.6 14.8 16 12 16C9.2 16 7 13.6 7 10.5V4Z" fill="#FFF066" stroke="#14161F" stroke-width="2.1" stroke-linejoin="round"/>
-            <path d="M7 6.5H4.5C4.5 9.2 5.4 11 7 11.4M17 6.5H19.5C19.5 9.2 18.6 11 17 11.4" stroke="#14161F" stroke-width="2.1" stroke-linecap="round"/>
-            <rect x="10.2" y="16" width="3.6" height="3" fill="#E58E00" stroke="#14161F" stroke-width="1.6"/>
-            <rect x="7.5" y="18.6" width="9" height="2.8" rx="1.2" fill="#B86B00" stroke="#14161F" stroke-width="1.6"/>
+            <path d="M8 2.5L12 9L16 2.5H13.5L12 5.2L10.5 2.5H8Z" fill="#FF7043" stroke="#14161F" stroke-width="1.6" stroke-linejoin="round"/>
+            <circle cx="12" cy="14" r="6.8" fill="#FFD43B" stroke="#14161F" stroke-width="2"/>
+            <circle cx="12" cy="14" r="4.6" fill="#F59F00" opacity="0.55"/>
+            <path d="M12 10.6L13 12.7L15.3 13L13.6 14.6L14 16.9L12 15.8L10 16.9L10.4 14.6L8.7 13L11 12.7L12 10.6Z" fill="#FFFDF0" stroke="#7A4200" stroke-width="0.9" stroke-linejoin="round"/>
           </svg>
           <span id="ach-count" class="btn-label ach-count-label text-stroke">0/116</span>
           <span id="ach-badge" class="notif-dot" aria-hidden="true" hidden></span>
         </button>
 
-        <button id="btn-fx-toggle" class="btn-juicy btn-royal btn-icon-top btn-fx-top is-on" type="button" aria-pressed="true" aria-label="Toggle board FX" title="Board FX ON">
+        <button id="btn-fx-toggle" class="btn-juicy btn-royal btn-icon-top btn-fx-top topbar-meta-btn is-on" type="button" aria-pressed="true" aria-label="Toggle board FX" title="Board FX ON">
           <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
           <svg id="fx-icon-on" viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">
             <path d="M12 2L14.4 9.2L21.5 11.5L14.4 13.8L12 21L9.6 13.8L2.5 11.5L9.6 9.2L12 2Z" fill="#FFF066" stroke="#14161F" stroke-width="2" stroke-linejoin="round"/>
@@ -157,6 +157,7 @@
             <path d="M12 2.5L13.5 4.6L16.1 4.3L16.6 6.9L19.1 7.9L18.4 10.4L20.1 12.4L18.4 14.4L19.1 16.9L16.6 17.9L16.1 20.5L13.5 20.2L12 22.3L10.5 20.2L7.9 20.5L7.4 17.9L4.9 16.9L5.6 14.4L3.9 12.4L5.6 10.4L4.9 7.9L7.4 6.9L7.9 4.3L10.5 4.6L12 2.5Z" fill="#E6F2FF" stroke="#14161F" stroke-width="1.9" stroke-linejoin="round"/>
             <circle cx="12" cy="12.4" r="3.2" fill="#2580F2" stroke="#14161F" stroke-width="1.9"/>
           </svg>
+          <span id="settings-menu-dot" class="menu-dot" aria-hidden="true" hidden></span>
         </button>
       </nav>
     </header>
@@ -170,11 +171,6 @@
 
       <!-- Player 1 Compact Horizontal Fighter Plate -->
       <aside id="flank-p1" class="flank flank-p1 is-active" aria-label="Player 1 status">
-        <span class="panel-rivet rv-tl" aria-hidden="true"></span>
-        <span class="panel-rivet rv-tr" aria-hidden="true"></span>
-        <span class="panel-rivet rv-bl" aria-hidden="true"></span>
-        <span class="panel-rivet rv-br" aria-hidden="true"></span>
-
         <div id="score-floaters-p1" class="score-floaters" aria-hidden="true"></div>
 
         <div class="flank-main-row">
@@ -242,11 +238,6 @@
 
       <!-- Player 2 Compact Horizontal Fighter Plate -->
       <aside id="flank-p2" class="flank flank-p2 is-inactive" aria-label="Player 2 status">
-        <span class="panel-rivet rv-tl" aria-hidden="true"></span>
-        <span class="panel-rivet rv-tr" aria-hidden="true"></span>
-        <span class="panel-rivet rv-bl" aria-hidden="true"></span>
-        <span class="panel-rivet rv-br" aria-hidden="true"></span>
-
         <div id="score-floaters-p2" class="score-floaters" aria-hidden="true"></div>
 
         <div class="flank-main-row">
@@ -289,11 +280,6 @@
 
       <!-- Player 3 Compact Horizontal Fighter Plate -->
       <aside id="flank-p3" class="flank flank-p3 is-inactive" aria-label="Player 3 status" hidden>
-        <span class="panel-rivet rv-tl" aria-hidden="true"></span>
-        <span class="panel-rivet rv-tr" aria-hidden="true"></span>
-        <span class="panel-rivet rv-bl" aria-hidden="true"></span>
-        <span class="panel-rivet rv-br" aria-hidden="true"></span>
-
         <div id="score-floaters-p3" class="score-floaters" aria-hidden="true"></div>
 
         <div class="flank-main-row">
@@ -396,8 +382,9 @@
             <button id="btn-replay" class="btn-juicy btn-royal btn-replay" type="button" aria-label="Watch match replay" title="Replay">
               <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
               <svg class="dock-btn-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
-                <rect x="3" y="4.5" width="18" height="15" rx="3.2" fill="#18325C" stroke="#14161F" stroke-width="2.1"/>
-                <polygon points="10,8.2 16.4,12 10,15.8" fill="#FFF066" stroke="#14161F" stroke-width="1.5" stroke-linejoin="round"/>
+                <path d="M5.5 10A7 7 0 1 1 6.2 15.6" stroke="#14161F" stroke-width="4.4" stroke-linecap="round"/>
+                <path d="M5.5 10A7 7 0 1 1 6.2 15.6" stroke="#FFF066" stroke-width="2.3" stroke-linecap="round"/>
+                <polygon points="3.5,5 4.2,11.8 10.6,9.8" fill="#FFF066" stroke="#14161F" stroke-width="1.6" stroke-linejoin="round"/>
               </svg>
               <span class="btn-label text-stroke">Replay</span>
             </button>
@@ -425,7 +412,7 @@
         </div>
 
         <!-- Prep-only Right Button -->
-        <button id="btn-new-game" class="btn-juicy btn-amber btn-dock-side" type="button">
+        <button id="btn-new-game" class="btn-juicy btn-slate btn-dock-side" type="button">
           <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
           <svg class="dock-btn-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
             <path d="M18.6 9.5A7 7 0 1 0 19 14.5" stroke="#14161F" stroke-width="4.4" stroke-linecap="round"/>
@@ -736,6 +723,22 @@
           </div>
         </div>
 
+        <div class="settings-section">
+          <span class="settings-label">EXTRAS</span>
+          <div class="settings-extras-row">
+            <button id="btn-settings-wardrobe" class="btn-juicy btn-gold-pill btn-settings-extra" type="button">
+              <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
+              <span class="btn-label text-stroke">⭐ Store</span>
+              <span id="settings-stars-badge" class="extra-count-pill">0</span>
+            </button>
+            <button id="btn-settings-achievements" class="btn-juicy btn-amber btn-settings-extra" type="button">
+              <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
+              <span class="btn-label text-stroke">🏅 Badges</span>
+              <span id="settings-ach-badge" class="extra-count-pill">0/116</span>
+            </button>
+          </div>
+        </div>
+
         <div class="settings-actions-row">
           <button id="btn-settings-rules" class="btn-juicy btn-royal" type="button">
             <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
@@ -753,21 +756,19 @@
   <!-- Spacious Endgame Verdict Modal (0.8s board hold + View Board eye toggle) -->
   <div id="verdict-modal" class="modal-backdrop verdict-backdrop" role="dialog" aria-modal="true" aria-labelledby="verdict-title" hidden>
     <div class="modal-slate-frame modal-verdict-frame">
-      <span class="modal-rivet mr-tl" aria-hidden="true"></span>
-      <span class="modal-rivet mr-tr" aria-hidden="true"></span>
-      <span class="modal-rivet mr-bl" aria-hidden="true"></span>
-      <span class="modal-rivet mr-br" aria-hidden="true"></span>
+      <div class="verdict-top-bar">
+        <span class="verdict-kicker">MATCH RESULT</span>
+        <button id="btn-view-board" class="btn-juicy btn-royal btn-view-board" type="button" aria-label="View final board" title="View Board">
+          <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z" fill="rgba(255,255,255,0.16)" stroke="#FFFFFF"/>
+            <circle cx="12" cy="12" r="3" fill="#FFF066" stroke="#14161F" stroke-width="1.8"/>
+          </svg>
+          <span class="btn-label text-stroke">Board</span>
+        </button>
+      </div>
 
-      <button id="btn-view-board" class="btn-juicy btn-royal btn-view-board" type="button" aria-label="View final board" title="View Board">
-        <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M2 12s3.8-6.5 10-6.5S22 12 22 12s-3.8 6.5-10 6.5S2 12 2 12Z" fill="rgba(255,255,255,0.16)" stroke="#FFFFFF"/>
-          <circle cx="12" cy="12" r="3" fill="#FFF066" stroke="#14161F" stroke-width="1.8"/>
-        </svg>
-        <span class="btn-label text-stroke">Board</span>
-      </button>
-
-      <div id="verdict-stars" class="verdict-stars-modal" aria-label="Match star rating">
+      <div id="verdict-stars" class="verdict-stars-modal" aria-label="Match star rating" hidden>
         <span class="v-star" data-star="1" aria-hidden="true">★</span>
         <span class="v-star v-star-mid" data-star="2" aria-hidden="true">★</span>
         <span class="v-star" data-star="3" aria-hidden="true">★</span>
@@ -775,16 +776,17 @@
 
       <div class="verdict-headline-block">
         <div class="verdict-title-row">
-          <span id="verdict-swatch" class="verdict-swatch" aria-hidden="true"></span>
           <h2 id="verdict-title" class="verdict-title text-stroke-lg">YOU WIN!</h2>
         </div>
-        <div id="verdict-subtitle" class="verdict-subtitle">Easy Computer · 61 Hex</div>
+        <div id="verdict-subtitle" class="verdict-subtitle">Easy Bot · 61 Hex</div>
       </div>
 
       <div class="verdict-rewards-row">
         <span id="verdict-new-best" class="verdict-new-best" hidden>NEW BEST!</span>
-        <span id="verdict-elo-sep" class="sr-only" hidden>|</span>
-        <span id="verdict-elo" class="verdict-elo" hidden></span>
+        <div id="verdict-elo-wrap" class="verdict-elo-wrap" hidden>
+          <span id="verdict-elo" class="verdict-elo"></span>
+          <span id="verdict-elo-mode" class="verdict-elo-mode"></span>
+        </div>
         <span id="verdict-stars-earned" class="verdict-stars-earned" hidden>+0⭐</span>
       </div>
 
@@ -796,8 +798,9 @@
         <button id="btn-verdict-replay" class="btn-juicy btn-royal btn-verdict-side" type="button" aria-label="Watch match replay">
           <span class="btn-face" aria-hidden="true"><span class="btn-gloss"></span></span>
           <svg class="dock-btn-svg" viewBox="0 0 24 24" width="18" height="18" fill="none" aria-hidden="true">
-            <rect x="3" y="4.5" width="18" height="15" rx="3.2" fill="#18325C" stroke="#14161F" stroke-width="2.1"/>
-            <polygon points="10,8.2 16.4,12 10,15.8" fill="#FFF066" stroke="#14161F" stroke-width="1.5" stroke-linejoin="round"/>
+            <path d="M5.5 10A7 7 0 1 1 6.2 15.6" stroke="#14161F" stroke-width="4.4" stroke-linecap="round"/>
+            <path d="M5.5 10A7 7 0 1 1 6.2 15.6" stroke="#FFF066" stroke-width="2.3" stroke-linecap="round"/>
+            <polygon points="3.5,5 4.2,11.8 10.6,9.8" fill="#FFF066" stroke="#14161F" stroke-width="1.6" stroke-linejoin="round"/>
           </svg>
           <span class="btn-label text-stroke">Replay</span>
         </button>
@@ -927,6 +930,6 @@
   <!-- Dedicated Particle & Flying Star Overlay (DOM fallback) -->
   <div id="fx-overlay" class="fx-overlay" aria-hidden="true"></div>
 
-  <script type="module" src="./js/main.js?v=20261229-5"></script>
+  <script type="module" src="./js/main.js?v=20261230-1"></script>
 </body>
 </html>

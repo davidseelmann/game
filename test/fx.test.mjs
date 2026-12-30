@@ -134,3 +134,107 @@ test('BoardRenderer.playEventFX draws high-visibility crossed swords with medall
     globalThis.setTimeout = origSetTimeout;
   }
 });
+
+test('BoardRenderer.render draws recessed hex-core seeds and avoids badge-on-seed overlap', async () => {
+  const createFullMockNode = (tag) => {
+    const classes = new Set();
+    const node = {
+      tagName: tag,
+      attrs: {},
+      children: [],
+      parentNode: null,
+      _innerHTML: '',
+      textContent: '',
+      classList: {
+        add(c) { classes.add(c); },
+        remove(c) { classes.delete(c); },
+        contains(c) { return classes.has(c); },
+        toggle(c, force) {
+          if (force === undefined) {
+            if (classes.has(c)) { classes.delete(c); return false; }
+            classes.add(c); return true;
+          }
+          if (force) classes.add(c); else classes.delete(c);
+          return Boolean(force);
+        },
+      },
+      set innerHTML(v) {
+        this._innerHTML = v;
+        if (v === '') this.children = [];
+      },
+      get innerHTML() { return this._innerHTML; },
+      setAttribute(k, v) {
+        this.attrs[k] = String(v);
+        if (k === 'class') {
+          classes.clear();
+          for (const part of String(v).split(/\s+/).filter(Boolean)) classes.add(part);
+        }
+      },
+      getAttribute(k) { return this.attrs[k]; },
+      addEventListener() {},
+      append(...items) { for (const item of items) this.appendChild(item); },
+      appendChild(child) {
+        child.parentNode = this;
+        this.children.push(child);
+        return child;
+      },
+      removeChild(child) {
+        const idx = this.children.indexOf(child);
+        if (idx >= 0) this.children.splice(idx, 1);
+        child.parentNode = null;
+        return child;
+      },
+      remove() { if (this.parentNode) this.parentNode.removeChild(this); },
+      querySelector() { return null; },
+      get firstChild() { return this.children[0] || null; },
+      get childElementCount() { return this.children.length; },
+    };
+    return node;
+  };
+
+  globalThis.document = {
+    createElementNS: (_ns, tag) => createFullMockNode(tag),
+  };
+
+  try {
+    const { BoardRenderer } = await import('../js/renderer.js');
+    const { createGame, computeAreas } = await import('../js/engine.js');
+    const svg = createFullMockNode('svg');
+    const renderer = new BoardRenderer(svg);
+
+    // Case 1: Area with 1 seed + 2 non-seed tiles -> badge placed on a non-seed tile, seed rendered as hex core
+    const state = createGame({ preset: 'small', mode: 'ai-easy', numPlayers: 2 });
+    state.phase = 'fighting';
+    state.cells.set('0,0', 1);
+    state.seedKeys.add('0,0');
+    state.cells.set('1,0', 1);
+    state.cells.set('-1,0', 1);
+    renderer.render(state, computeAreas(state));
+
+    assert.equal(renderer.layers.labels.childElementCount, 1);
+    const badgeKey1 = renderer.layers.labels.children[0].getAttribute('data-key');
+    assert.ok(badgeKey1 !== '0,0', `Expected badge on non-seed tile, got ${badgeKey1}`);
+    assert.equal(renderer.layers.stones.childElementCount, 1);
+    const seedGroup = renderer.layers.stones.children[0];
+    assert.ok(seedGroup.children.some((c) => c.attrs.class?.includes('seed-well')));
+    assert.ok(seedGroup.children.some((c) => c.attrs.class?.includes('seed-core')));
+    assert.equal(seedGroup.children.some((c) => c.attrs.class?.includes('seed-diamond-outer')), false);
+
+    // Case 2: All-seed cluster (2 adjacent seeds) -> badge covers one seed tile and hides that seed emblem
+    const state2 = createGame({ preset: 'small', mode: 'ai-easy', numPlayers: 2 });
+    state2.phase = 'prep';
+    state2.cells.set('0,0', 1);
+    state2.seedKeys.add('0,0');
+    state2.cells.set('1,0', 1);
+    state2.seedKeys.add('1,0');
+    renderer.render(state2, computeAreas(state2));
+
+    assert.equal(renderer.layers.labels.childElementCount, 1);
+    const coveredKey = renderer.layers.labels.children[0].getAttribute('data-key');
+    assert.ok(coveredKey === '0,0' || coveredKey === '1,0');
+    // Only the uncovered seed emblem should remain (zero badge-on-seed collision)
+    assert.equal(renderer.layers.stones.childElementCount, 1);
+  } finally {
+    globalThis.document = origDocument;
+  }
+});

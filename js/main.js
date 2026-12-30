@@ -93,6 +93,34 @@ const PLAYER_COLORS = {
   3: { spark: '#8EFF5E', clash: '#A8FF8C', confetti: '#52F56F' },
 };
 
+function hexToRgb(hex) {
+  const clean = String(hex || '').replace('#', '');
+  const full = clean.length === 3
+    ? clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2]
+    : clean.padEnd(6, '0').slice(0, 6);
+  const num = parseInt(full, 16);
+  return {
+    r: (num >> 16) & 255,
+    g: (num >> 8) & 255,
+    b: num & 255,
+  };
+}
+
+function mixHex(hexA, hexB, t = 0.5) {
+  const a = hexToRgb(hexA);
+  const b = hexToRgb(hexB);
+  const k = Math.max(0, Math.min(1, t));
+  const r = Math.round(a.r + (b.r - a.r) * k);
+  const g = Math.round(a.g + (b.g - a.g) * k);
+  const bl = Math.round(a.b + (b.b - a.b) * k);
+  return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${bl.toString(16).padStart(2, '0')}`;
+}
+
+function hexAlpha(hex, alpha = 1) {
+  const { r, g, b } = hexToRgb(hex);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
 function mulberry32(seed) {
   let a = seed >>> 0;
   return function rng() {
@@ -192,6 +220,7 @@ const dom = {
   fxIconOn: document.getElementById('fx-icon-on'),
   fxIconOff: document.getElementById('fx-icon-off'),
   btnSettings: document.getElementById('btn-settings'),
+  settingsMenuDot: document.getElementById('settings-menu-dot'),
 
   railPrep: document.getElementById('rail-prep'),
   phaseLabel: document.getElementById('phase-label'),
@@ -217,12 +246,12 @@ const dom = {
   verdictModal: document.getElementById('verdict-modal'),
   btnViewBoard: document.getElementById('btn-view-board'),
   verdictStars: document.getElementById('verdict-stars'),
-  verdictSwatch: document.getElementById('verdict-swatch'),
   verdictTitle: document.getElementById('verdict-title'),
   verdictSubtitle: document.getElementById('verdict-subtitle'),
   verdictNewBest: document.getElementById('verdict-new-best'),
-  verdictEloSep: document.getElementById('verdict-elo-sep'),
+  verdictEloWrap: document.getElementById('verdict-elo-wrap'),
   verdictElo: document.getElementById('verdict-elo'),
+  verdictEloMode: document.getElementById('verdict-elo-mode'),
   verdictStarsEarned: document.getElementById('verdict-stars-earned'),
   verdictScores: document.getElementById('verdict-scores'),
   verdictMeta: document.getElementById('verdict-meta'),
@@ -235,6 +264,10 @@ const dom = {
   btnSettingsSound: document.getElementById('btn-settings-sound'),
   btnSettingsHaptics: document.getElementById('btn-settings-haptics'),
   btnSettingsFx: document.getElementById('btn-settings-fx'),
+  btnSettingsWardrobe: document.getElementById('btn-settings-wardrobe'),
+  settingsStarsBadge: document.getElementById('settings-stars-badge'),
+  btnSettingsAchievements: document.getElementById('btn-settings-achievements'),
+  settingsAchBadge: document.getElementById('settings-ach-badge'),
   btnSettingsRules: document.getElementById('btn-settings-rules'),
   btnSettingsNew: document.getElementById('btn-settings-new'),
 
@@ -352,6 +385,8 @@ let settingsCloseTimer = null;
 let verdictCloseTimer = null;
 let titleDismissed = false;
 let lastShareSummaryText = '';
+let newGameConfirmTimer = null;
+let isNewGameConfirming = false;
 
 const SPEED_CYCLE_ORDER = ['slow', 'normal', 'fast'];
 const SPEED_LABEL_BY_MODE = { slow: '1x', normal: '2x', fast: '4x' };
@@ -378,14 +413,25 @@ function dismissRulesBadge() {
   }
 }
 
+function syncSettingsMenuDot() {
+  if (!dom.settingsMenuDot) return;
+  const hasMeta = (achStore.unseenCount > 0) || hasAffordableUnlock(toyboxStore);
+  dom.settingsMenuDot.hidden = !hasMeta;
+}
+
 function syncAchievementHeader() {
   const summary = getAchievementSummary(achStore);
+  const label = `${summary.unlocked}/${summary.total}`;
   if (dom.achCount) {
-    dom.achCount.textContent = `${summary.unlocked}/${summary.total}`;
+    dom.achCount.textContent = label;
+  }
+  if (dom.settingsAchBadge) {
+    dom.settingsAchBadge.textContent = label;
   }
   if (dom.achBadge) {
     dom.achBadge.hidden = !(achStore.unseenCount > 0);
   }
+  syncSettingsMenuDot();
 }
 
 function showNextAchToast() {
@@ -620,21 +666,19 @@ function showTurnToast(player, { thinking = false, opening = false, autoHideMs =
 
   const is3P = is3PMode();
   const ranked1v1 = isRanked1v1Mode();
+  const names = getPlayerNames();
+  const oppLabel = (names[player] || 'Bot').toUpperCase();
   dom.turnToast.className = `turn-toast is-p${player}`;
   if (opening && thinking) {
-    const label = is3P ? `COMPUTER ${player - 1} GOES 1ST` : 'COMPUTER GOES 1ST';
-    dom.turnToast.innerHTML = `${label}<span class="thinking-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>`;
+    dom.turnToast.innerHTML = `${oppLabel} GOES 1ST<span class="thinking-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>`;
   } else if (opening && !thinking) {
-    dom.turnToast.textContent = (ranked1v1 || is3P) ? 'YOU GO 1ST!' : `P${player} GOES 1ST!`;
+    dom.turnToast.textContent = (ranked1v1 || is3P) ? 'YOU GO 1ST!' : `${oppLabel} GOES 1ST!`;
   } else if (thinking) {
-    const label = is3P ? `COMPUTER ${player - 1} THINKING` : 'COMPUTER THINKING';
-    dom.turnToast.innerHTML = `${label}<span class="thinking-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>`;
+    dom.turnToast.innerHTML = `${oppLabel} THINKING<span class="thinking-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>`;
   } else if (player === 1) {
     dom.turnToast.textContent = (ranked1v1 || is3P) ? 'YOUR TURN!' : 'P1 TURN!';
-  } else if (is3P) {
-    dom.turnToast.textContent = `COMPUTER ${player - 1}!`;
   } else {
-    dom.turnToast.textContent = ranked1v1 ? 'COMPUTER TURN!' : 'P2 TURN!';
+    dom.turnToast.textContent = `${oppLabel} TURN!`;
   }
 
   dom.turnToast.hidden = false;
@@ -705,18 +749,26 @@ function applyActiveThemeAndCosmetic() {
     root.style.setProperty('--bg-mid', theme.bgMid);
     root.style.setProperty('--bg-deep', theme.bgDeep);
     root.style.setProperty('--arena-glow', theme.ambientGlow);
-    root.style.setProperty('--p1-hi', theme.p1.grad[0]);
-    root.style.setProperty('--p1-mid', theme.p1.grad[1]);
-    root.style.setProperty('--p1-lo', theme.p1.grad[2]);
-    root.style.setProperty('--p1-lip', theme.p1.depth);
-    root.style.setProperty('--p2-hi', theme.p2.grad[0]);
-    root.style.setProperty('--p2-mid', theme.p2.grad[1]);
-    root.style.setProperty('--p2-lo', theme.p2.grad[2]);
-    root.style.setProperty('--p2-lip', theme.p2.depth);
-    root.style.setProperty('--p3-hi', theme.p3.grad[0]);
-    root.style.setProperty('--p3-mid', theme.p3.grad[1]);
-    root.style.setProperty('--p3-lo', theme.p3.grad[2]);
-    root.style.setProperty('--p3-lip', theme.p3.depth);
+    for (const p of [1, 2, 3]) {
+      const pal = theme[`p${p}`];
+      if (!pal) continue;
+      root.style.setProperty(`--p${p}-hi`, pal.grad[0]);
+      root.style.setProperty(`--p${p}-mid`, pal.grad[1]);
+      root.style.setProperty(`--p${p}-lo`, pal.grad[2]);
+      root.style.setProperty(`--p${p}-lip`, pal.depth);
+      root.style.setProperty(`--p${p}-stroke`, pal.stroke);
+      root.style.setProperty(`--p${p}-halo`, pal.halo);
+      root.style.setProperty(`--p${p}-spark`, pal.spark);
+      root.style.setProperty(`--p${p}-card-top`, mixHex(pal.grad[2], '#101522', 0.40));
+      root.style.setProperty(`--p${p}-card-mid`, mixHex(pal.depth, '#0e1320', 0.45));
+      root.style.setProperty(`--p${p}-card-bot`, mixHex(pal.depth, '#080c16', 0.68));
+      root.style.setProperty(`--p${p}-card-lip`, mixHex(pal.depth, '#050810', 0.72));
+      root.style.setProperty(`--p${p}-card-inset`, hexAlpha(pal.grad[0], 0.40));
+      root.style.setProperty(`--p${p}-glow`, hexAlpha(pal.grad[1], 0.56));
+      root.style.setProperty(`--p${p}-glow-strong`, hexAlpha(pal.grad[0], 0.80));
+      root.style.setProperty(`--p${p}-chip-top`, pal.badge[1]);
+      root.style.setProperty(`--p${p}-chip-bot`, pal.depth);
+    }
   }
   PLAYER_COLORS[1] = { spark: theme.p1.spark, clash: theme.p1.clash, confetti: theme.p1.confetti };
   PLAYER_COLORS[2] = { spark: theme.p2.spark, clash: theme.p2.clash, confetti: theme.p2.confetti };
@@ -856,6 +908,10 @@ function revealVerdictStars() {
   const starCount = lastMatchReward ? lastMatchReward.ratingStars : 0;
   const starEls = dom.verdictStars ? Array.from(dom.verdictStars.querySelectorAll('.v-star')) : [];
   for (const sEl of starEls) sEl.classList.remove('is-earned', 'is-pop');
+  if (dom.verdictStars) {
+    dom.verdictStars.hidden = starCount <= 0;
+  }
+  if (starCount <= 0) return;
   for (let i = 0; i < starCount; i++) {
     const tId = setTimeout(() => {
       const sEl = starEls[i];
@@ -877,10 +933,13 @@ function revealVerdictStars() {
 }
 
 function syncToyboxStarsUI() {
-  if (dom.toyboxStarsCount) dom.toyboxStarsCount.textContent = String(toyboxStore.stars || 0);
+  const starText = String(toyboxStore.stars || 0);
+  if (dom.toyboxStarsCount) dom.toyboxStarsCount.textContent = starText;
+  if (dom.settingsStarsBadge) dom.settingsStarsBadge.textContent = starText;
   if (dom.wardrobeBadge) dom.wardrobeBadge.hidden = !hasAffordableUnlock(toyboxStore);
-  if (dom.wardrobeStarsValue) dom.wardrobeStarsValue.textContent = String(toyboxStore.stars || 0);
+  if (dom.wardrobeStarsValue) dom.wardrobeStarsValue.textContent = starText;
   if (dom.wardrobeBestValue) dom.wardrobeBestValue.textContent = String(toyboxStore.bestScore || 0);
+  syncSettingsMenuDot();
 }
 
 function clearStarRevealTimers() {
@@ -1008,19 +1067,15 @@ function getAIDifficulty() {
 }
 
 function getPlayerNames() {
-  if (is3PMode()) return { 1: 'You', 2: 'Computer 1', 3: 'Computer 2' };
-  if (state.mode === 'local-2p') return { 1: 'Player 1', 2: 'Player 2' };
-  if (state.mode === 'ai-easy' || state.mode === 'ai-random') return { 1: 'You', 2: 'Easy Computer' };
-  if (state.mode === 'ai-medium' || state.mode === 'ai-fast') return { 1: 'You', 2: 'Medium Computer' };
-  return { 1: 'You', 2: 'Hard Computer' };
-}
-
-function getPlateNames() {
   if (is3PMode()) return { 1: 'You', 2: 'Bot 1', 3: 'Bot 2' };
   if (state.mode === 'local-2p') return { 1: 'P1', 2: 'P2' };
   if (state.mode === 'ai-easy' || state.mode === 'ai-random') return { 1: 'You', 2: 'Easy Bot' };
   if (state.mode === 'ai-medium' || state.mode === 'ai-fast') return { 1: 'You', 2: 'Med Bot' };
   return { 1: 'You', 2: 'Hard Bot' };
+}
+
+function getPlateNames() {
+  return getPlayerNames();
 }
 
 function getActiveEloBucket() {
@@ -1100,12 +1155,8 @@ function getOrderEl(player) {
 }
 
 function getShortLeaderLabel(player) {
-  if (is3PMode()) {
-    if (player === 1) return 'YOU';
-    return `C${player - 1}`;
-  }
-  if (state.mode === 'local-2p') return `P${player}`;
-  return player === 1 ? 'YOU' : 'COMP';
+  const names = getPlayerNames();
+  return (names[player] || `P${player}`).toUpperCase();
 }
 
 function clearTimers() {
@@ -1143,7 +1194,42 @@ function resetLiveScoreJuice() {
   if (dom.scoreTug) dom.scoreTug.classList.remove('is-lead-shift');
 }
 
+function resetNewGameConfirm() {
+  if (newGameConfirmTimer !== null) {
+    clearTimeout(newGameConfirmTimer);
+    newGameConfirmTimer = null;
+  }
+  isNewGameConfirming = false;
+  if (dom.btnNewGame) {
+    dom.btnNewGame.classList.remove('is-confirming');
+    const full = dom.btnNewGame.querySelector('.label-full');
+    const short = dom.btnNewGame.querySelector('.label-short');
+    if (full) full.textContent = 'New Game';
+    if (short) short.textContent = 'New';
+  }
+}
+
+function handleNewGameClick() {
+  if (!state || state.phase !== 'prep' || state.filledCells === 0 || isNewGameConfirming) {
+    resetNewGameConfirm();
+    startNewGame();
+    return;
+  }
+  isNewGameConfirming = true;
+  if (dom.btnNewGame) {
+    dom.btnNewGame.classList.add('is-confirming');
+    const full = dom.btnNewGame.querySelector('.label-full');
+    const short = dom.btnNewGame.querySelector('.label-short');
+    if (full) full.textContent = 'Confirm?';
+    if (short) short.textContent = 'Sure?';
+  }
+  newGameConfirmTimer = setTimeout(() => {
+    resetNewGameConfirm();
+  }, 2600);
+}
+
 function startNewGame() {
+  resetNewGameConfirm();
   clearTimers();
   clearStarRevealTimers();
   hideVerdictModalImmediate();
@@ -1692,6 +1778,13 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
   const isFighting = state.phase === 'fighting';
   const isFinished = state.phase === 'finished';
 
+  if (dom.appShell) {
+    dom.appShell.classList.toggle('is-active-match', isPrep || isFighting);
+  }
+  if (!isPrep && isNewGameConfirming) {
+    resetNewGameConfirm();
+  }
+
   if (dom.pipsP1) dom.pipsP1.hidden = !isPrep;
   if (dom.pipsP2) dom.pipsP2.hidden = !isPrep;
   if (dom.pipsP3) dom.pipsP3.hidden = !isPrep || !is3P;
@@ -1770,14 +1863,11 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
 
     if (caption) {
       caption.classList.remove('is-lead', 'is-behind', 'is-tied');
-      if (isPrep || totalScore === 0) {
+      if (isPrep || totalScore === 0 || uniqueLeader === null) {
         caption.textContent = 'PTS';
       } else if (uniqueLeader === p) {
         caption.textContent = `+${leadGap}`;
         caption.classList.add('is-lead');
-      } else if (sc === maxScore) {
-        caption.textContent = 'TIED';
-        caption.classList.add('is-tied');
       } else {
         caption.textContent = `-${maxScore - sc}`;
         caption.classList.add('is-behind');
@@ -1865,15 +1955,15 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
     const oppElo = getOpponentElo(state.mode);
     const diff = getAIDifficulty();
     const oppTag = is3P
-      ? (diff === 'easy' ? '2× Easy' : diff === 'medium' ? '2× Med' : '2× Hard')
-      : (diff === 'easy' || diff === 'random' ? 'Easy' : diff === 'medium' || diff === 'fast' ? 'Medium' : 'Hard');
+      ? (diff === 'easy' ? '2× Easy Bot' : diff === 'medium' ? '2× Med Bot' : '2× Hard Bot')
+      : (diff === 'easy' || diff === 'random' ? 'Easy Bot' : diff === 'medium' || diff === 'fast' ? 'Med Bot' : 'Hard Bot');
     dom.eloRowP1.hidden = false;
     dom.eloRowP2.hidden = false;
     dom.eloRowP1.setAttribute('aria-label', `Your ${bucket.numPlayers}P ${hexCount}-Hex Elo rating`);
     dom.eloRowP1.title = formatAllBucketsTooltip(bucketKey);
     dom.eloRowP2.setAttribute(
       'aria-label',
-      is3P ? `Computers Elo rating (${oppElo} each)` : `${oppTag} Computer Elo rating (${oppElo})`
+      is3P ? `Bots Elo rating (${oppElo} each)` : `${oppTag} Elo rating (${oppElo})`
     );
     if (dom.eloTagP1) dom.eloTagP1.textContent = bucketTag;
     if (dom.eloTagP2) dom.eloTagP2.textContent = oppTag;
@@ -1890,28 +1980,28 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
       dom.eloDeltaP1.hidden = false;
       dom.eloDeltaP1.textContent = deltaText;
       dom.eloDeltaP1.className = `elo-delta ${signClass}`;
-      dom.verdictEloSep.hidden = false;
-      dom.verdictElo.hidden = false;
-      dom.verdictElo.textContent = `${deltaText} ${bucket.numPlayers}P·${hexCount} ELO`;
+      if (dom.verdictEloWrap) dom.verdictEloWrap.hidden = false;
+      dom.verdictElo.textContent = `${deltaText} ELO`;
       dom.verdictElo.className = `verdict-elo ${signClass}`;
+      if (dom.verdictEloMode) {
+        dom.verdictEloMode.textContent = `${bucket.numPlayers}P · ${hexCount} Hex`;
+      }
       if (is3P && Array.isArray(lastEloChange.matchups) && lastEloChange.matchups.length >= 2) {
         const [m1, m2] = lastEloChange.matchups;
-        dom.verdictElo.title = `vs Computer 1: ${formatEloDelta(m1.rawDelta)} • vs Computer 2: ${formatEloDelta(m2.rawDelta)}`;
+        dom.verdictElo.title = `vs Bot 1: ${formatEloDelta(m1.rawDelta)} • vs Bot 2: ${formatEloDelta(m2.rawDelta)}`;
       } else {
         dom.verdictElo.removeAttribute('title');
       }
     } else {
       dom.eloDeltaP1.hidden = true;
-      dom.verdictEloSep.hidden = true;
-      dom.verdictElo.hidden = true;
+      if (dom.verdictEloWrap) dom.verdictEloWrap.hidden = true;
       dom.verdictElo.removeAttribute('title');
     }
   } else {
     dom.eloRowP1.hidden = true;
     dom.eloRowP2.hidden = true;
     dom.eloDeltaP1.hidden = true;
-    dom.verdictEloSep.hidden = true;
-    dom.verdictElo.hidden = true;
+    if (dom.verdictEloWrap) dom.verdictEloWrap.hidden = true;
     dom.verdictElo.removeAttribute('title');
   }
 
@@ -1963,43 +2053,56 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
     dom.btnPlayPause.classList.toggle('btn-royal', !isPaused);
     dom.btnPlayPause.setAttribute('aria-label', isPaused ? 'Resume auto-fight' : 'Pause auto-fight');
   } else {
-    dom.verdictSwatch.className = 'verdict-swatch';
     const isLocal2P = state.mode === 'local-2p';
+    const hasEloWrap = Boolean(dom.verdictEloWrap && !dom.verdictEloWrap.hidden);
+    const starCount = lastMatchReward ? lastMatchReward.ratingStars : 0;
+    if (dom.verdictStars) {
+      dom.verdictStars.hidden = starCount <= 0;
+    }
     if (state.winner === 1) {
-      dom.verdictSwatch.classList.add('is-p1');
       dom.verdictTitle.textContent = isLocal2P ? 'P1 WINS!' : 'YOU WIN!';
     } else if (state.winner === 2) {
-      dom.verdictSwatch.classList.add('is-p2');
       dom.verdictTitle.textContent = isLocal2P ? 'P2 WINS!' : 'DEFEAT';
     } else if (state.winner === 3 && is3P) {
-      dom.verdictSwatch.classList.add('is-p3');
       dom.verdictTitle.textContent = 'DEFEAT';
     } else {
       dom.verdictTitle.textContent = 'DRAW!';
     }
     if (dom.verdictSubtitle) {
       if (state.winner === 0) {
-        dom.verdictSubtitle.textContent = `Even match · ${state.totalCells} Hex`;
+        dom.verdictSubtitle.textContent = hasEloWrap ? 'Even match' : `Even match · ${state.totalCells} Hex`;
       } else if (!isLocal2P && state.winner >= 2) {
-        dom.verdictSubtitle.textContent = `${names[state.winner]} won · ${state.totalCells} Hex`;
+        dom.verdictSubtitle.textContent = `${names[state.winner]} won`;
       } else if (isLocal2P) {
         dom.verdictSubtitle.textContent = `Local 2P · ${state.totalCells} Hex`;
       } else {
-        dom.verdictSubtitle.textContent = `vs ${names[2]}${is3P ? ' & ' + names[3] : ''} · ${state.totalCells} Hex`;
+        dom.verdictSubtitle.textContent = `Defeated ${names[2]}${is3P ? ' & ' + names[3] : ''}`;
       }
     }
     if (dom.verdictScores) {
       dom.verdictScores.innerHTML = '';
       for (let p = 1; p <= numPlayers; p++) {
+        const isWin = state.winner === p;
+        const isLoss = state.winner !== 0 && !isWin;
         const chip = document.createElement('div');
-        chip.className = `verdict-score-chip is-p${p}${state.winner === p ? ' is-winner' : ''}`;
+        chip.className = `verdict-score-chip is-p${p}${isWin ? ' is-winner' : ''}${isLoss ? ' is-loser' : ''}`;
+        const head = document.createElement('div');
+        head.className = 'vsc-head';
+        if (isWin) {
+          const crown = document.createElement('span');
+          crown.className = 'vsc-crown';
+          crown.setAttribute('aria-hidden', 'true');
+          crown.innerHTML = '<svg viewBox="0 0 24 18" width="16" height="12" fill="none"><path d="M2 15.5L4.2 5.2L8.8 9.8L12 2L15.2 9.8L19.8 5.2L22 15.5H2Z" fill="#FFD43B" stroke="#14161F" stroke-width="2.2" stroke-linejoin="round"/><rect x="3" y="14.2" width="18" height="2.6" rx="1.2" fill="#E58E00" stroke="#14161F" stroke-width="1.6"/></svg>';
+          head.appendChild(crown);
+        }
         const label = document.createElement('span');
         label.className = 'vsc-name';
         label.textContent = getShortLeaderLabel(p);
+        head.appendChild(label);
         const val = document.createElement('strong');
         val.className = 'vsc-val text-stroke';
         val.textContent = String(state.scores[p] || 0);
-        chip.append(label, val);
+        chip.append(head, val);
         dom.verdictScores.appendChild(chip);
       }
     }
@@ -2244,7 +2347,9 @@ function openShareModal() {
   const verdictTitle = dom.verdictTitle ? dom.verdictTitle.textContent : 'HEXCLASH';
   const modeOption = dom.selectMode?.selectedOptions?.[0];
   const modeLabel = modeOption ? modeOption.textContent : state.mode;
-  const eloText = !dom.verdictElo?.hidden ? dom.verdictElo.textContent : '';
+  const eloText = (dom.verdictEloWrap && !dom.verdictEloWrap.hidden)
+    ? `${dom.verdictElo.textContent}${dom.verdictEloMode?.textContent ? ` (${dom.verdictEloMode.textContent})` : ''}`
+    : '';
   const ratingStars = lastMatchReward ? lastMatchReward.ratingStars : 0;
   const starsEarned = !isReplayMode && lastMatchReward ? lastMatchReward.totalEarned : 0;
 
@@ -2405,6 +2510,18 @@ if (dom.settingsModal) {
 if (dom.btnSettingsSound) dom.btnSettingsSound.addEventListener('click', toggleSound);
 if (dom.btnSettingsHaptics) dom.btnSettingsHaptics.addEventListener('click', toggleHaptics);
 if (dom.btnSettingsFx) dom.btnSettingsFx.addEventListener('click', toggleFx);
+if (dom.btnSettingsWardrobe) {
+  dom.btnSettingsWardrobe.addEventListener('click', () => {
+    closeSettingsModal();
+    openWardrobeModal();
+  });
+}
+if (dom.btnSettingsAchievements) {
+  dom.btnSettingsAchievements.addEventListener('click', () => {
+    closeSettingsModal();
+    openAchievementsModal();
+  });
+}
 if (dom.btnSettingsRules) {
   dom.btnSettingsRules.addEventListener('click', () => {
     closeSettingsModal();
@@ -2473,7 +2590,13 @@ if (dom.btnShareCopy) {
   });
 }
 
-dom.btnNewGame.addEventListener('click', startNewGame);
+dom.btnNewGame.addEventListener('click', handleNewGameClick);
+document.addEventListener('click', (e) => {
+  if (!isNewGameConfirming || !dom.btnNewGame) return;
+  if (e.target instanceof Node && !dom.btnNewGame.contains(e.target)) {
+    resetNewGameConfirm();
+  }
+});
 dom.btnPlayAgain.addEventListener('click', startNewGame);
 if (dom.btnReplay) dom.btnReplay.addEventListener('click', startReplay);
 if (dom.btnFxToggle) dom.btnFxToggle.addEventListener('click', toggleFx);

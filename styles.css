@@ -52,21 +52,57 @@
   --parchment-ink: #3b2312;
   --parchment-muted: #6c4627;
 
-  /* Team Candy Accents */
-  --p1-hi: #ff9457;
-  --p1-mid: #ff4b2b;
-  --p1-lo: #d92616;
-  --p1-lip: #821209;
+  /* Team Candy Accents (synced dynamically by js/main.js from active theme) */
+  --p1-hi: #ffa061;
+  --p1-mid: #ff5230;
+  --p1-lo: #c91f14;
+  --p1-lip: #7a120a;
+  --p1-stroke: #8f180d;
+  --p1-halo: #ffdc73;
+  --p1-spark: #ff9a57;
+  --p1-card-top: #7f1b1a;
+  --p1-card-mid: #4a1214;
+  --p1-card-bot: #2e0d12;
+  --p1-card-lip: #260a0d;
+  --p1-card-inset: rgba(255, 160, 97, 0.40);
+  --p1-glow: rgba(255, 82, 48, 0.56);
+  --p1-glow-strong: rgba(255, 160, 97, 0.80);
+  --p1-chip-top: #eb3b1e;
+  --p1-chip-bot: #7a120a;
 
-  --p2-hi: #61efff;
-  --p2-mid: #18b8e8;
-  --p2-lo: #0d7db8;
-  --p2-lip: #06446e;
+  --p2-hi: #73f4ff;
+  --p2-mid: #19bae8;
+  --p2-lo: #0a74b0;
+  --p2-lip: #073e66;
+  --p2-stroke: #084b7a;
+  --p2-halo: #7bf6ff;
+  --p2-spark: #61efff;
+  --p2-card-top: #0d4e77;
+  --p2-card-mid: #0a2b46;
+  --p2-card-bot: #071b2e;
+  --p2-card-lip: #061726;
+  --p2-card-inset: rgba(115, 244, 255, 0.40);
+  --p2-glow: rgba(25, 186, 232, 0.56);
+  --p2-glow-strong: rgba(115, 244, 255, 0.80);
+  --p2-chip-top: #13a8dc;
+  --p2-chip-bot: #073e66;
 
-  --p3-hi: #8eff5e;
-  --p3-mid: #29cc48;
+  --p3-hi: #9bff6b;
+  --p3-mid: #28cc48;
   --p3-lo: #11852a;
-  --p3-lip: #074d17;
+  --p3-lip: #084718;
+  --p3-stroke: #0c5f20;
+  --p3-halo: #a8ff8c;
+  --p3-spark: #8eff5e;
+  --p3-card-top: #115827;
+  --p3-card-mid: #0b301b;
+  --p3-card-bot: #081e17;
+  --p3-card-lip: #071a13;
+  --p3-card-inset: rgba(155, 255, 107, 0.40);
+  --p3-glow: rgba(40, 204, 72, 0.56);
+  --p3-glow-strong: rgba(155, 255, 107, 0.80);
+  --p3-chip-top: #21b83e;
+  --p3-chip-bot: #084718;
 
   /* Typography */
   --font-display: "Lilita One", "Arial Rounded MT Bold", "Trebuchet MS", sans-serif;
@@ -5336,6 +5372,600 @@ body,
   .btn-transport-skip {
     height: 40px;
     min-height: 40px;
+  }
+}
+
+/* =========================================================
+   UI/UX REFACTOR: COLOR IDENTITY, HIERARCHY & MOBILE POLISH
+   ========================================================= */
+
+/* 1. Unified Dynamic Player Colors (Synced to active theme board tiles) */
+.flank-p1 {
+  --active-border: var(--p1-hi);
+  --active-lip: var(--p1-lip);
+  --active-glow: var(--p1-glow);
+  --active-glow-strong: var(--p1-glow-strong);
+  background: linear-gradient(180deg, var(--p1-card-top) 0%, var(--p1-card-mid) 56%, var(--p1-card-bot) 100%);
+  box-shadow:
+    inset 0 2.5px 0 var(--p1-card-inset),
+    0 5px 0 var(--p1-card-lip),
+    0 10px 22px rgba(4, 8, 20, 0.5);
+}
+
+.flank-p2 {
+  --active-border: var(--p2-hi);
+  --active-lip: var(--p2-lip);
+  --active-glow: var(--p2-glow);
+  --active-glow-strong: var(--p2-glow-strong);
+  background: linear-gradient(180deg, var(--p2-card-top) 0%, var(--p2-card-mid) 56%, var(--p2-card-bot) 100%);
+  box-shadow:
+    inset 0 2.5px 0 var(--p2-card-inset),
+    0 5px 0 var(--p2-card-lip),
+    0 10px 22px rgba(4, 8, 20, 0.5);
+}
+
+.flank-p3 {
+  --active-border: var(--p3-hi);
+  --active-lip: var(--p3-lip);
+  --active-glow: var(--p3-glow);
+  --active-glow-strong: var(--p3-glow-strong);
+  background: linear-gradient(180deg, var(--p3-card-top) 0%, var(--p3-card-mid) 56%, var(--p3-card-bot) 100%);
+  box-shadow:
+    inset 0 2.5px 0 var(--p3-card-inset),
+    0 5px 0 var(--p3-card-lip),
+    0 10px 22px rgba(4, 8, 20, 0.5);
+}
+
+.flank.is-active {
+  border-color: var(--active-border, var(--gold-mid));
+  box-shadow:
+    inset 0 2.5px 0 rgba(255, 255, 255, 0.34),
+    0 5px 0 var(--active-lip, var(--gold-lip)),
+    0 0 18px var(--active-glow, rgba(255, 193, 26, 0.56)),
+    0 12px 22px rgba(4, 8, 20, 0.52);
+  animation: activeGlowPulse 2.1s ease-in-out infinite;
+}
+
+@keyframes activeGlowPulse {
+  0%, 100% {
+    box-shadow:
+      inset 0 2.5px 0 rgba(255, 255, 255, 0.30),
+      0 5px 0 var(--active-lip, var(--gold-lip)),
+      0 0 14px var(--active-glow, rgba(255, 193, 26, 0.46)),
+      0 12px 22px rgba(4, 8, 20, 0.52);
+  }
+  50% {
+    box-shadow:
+      inset 0 2.5px 0 rgba(255, 255, 255, 0.44),
+      0 5px 0 var(--active-lip, var(--gold-lip)),
+      0 0 26px var(--active-glow-strong, rgba(255, 214, 51, 0.78)),
+      0 12px 22px rgba(4, 8, 20, 0.52);
+  }
+}
+
+.flank-p1 .turn-ribbon {
+  background: linear-gradient(180deg, var(--p1-hi), var(--p1-mid), var(--p1-lo));
+  box-shadow: 0 3px 0 var(--p1-lip), 0 6px 12px rgba(0, 0, 0, 0.46);
+}
+
+.flank-p2 .turn-ribbon {
+  background: linear-gradient(180deg, var(--p2-hi), var(--p2-mid), var(--p2-lo));
+  box-shadow: 0 3px 0 var(--p2-lip), 0 6px 12px rgba(0, 0, 0, 0.46);
+}
+
+.flank-p3 .turn-ribbon {
+  background: linear-gradient(180deg, var(--p3-hi), var(--p3-mid), var(--p3-lo));
+  box-shadow: 0 3px 0 var(--p3-lip), 0 6px 12px rgba(0, 0, 0, 0.46);
+}
+
+.turn-toast.is-p1 {
+  background: linear-gradient(180deg, var(--p1-hi) 0%, var(--p1-mid) 58%, var(--p1-lo) 100%);
+  border-color: var(--stroke-dark);
+}
+
+.turn-toast.is-p2 {
+  background: linear-gradient(180deg, var(--p2-hi) 0%, var(--p2-mid) 58%, var(--p2-lo) 100%);
+  border-color: var(--stroke-dark);
+}
+
+.turn-toast.is-p3 {
+  background: linear-gradient(180deg, var(--p3-hi) 0%, var(--p3-mid) 58%, var(--p3-lo) 100%);
+  border-color: var(--stroke-dark);
+}
+
+.tug-seg-p1 {
+  background: linear-gradient(180deg, var(--p1-hi) 0%, var(--p1-mid) 55%, var(--p1-lo) 100%);
+}
+
+.tug-seg-p2 {
+  background: linear-gradient(180deg, var(--p2-hi) 0%, var(--p2-mid) 55%, var(--p2-lo) 100%);
+}
+
+.tug-seg-p3 {
+  background: linear-gradient(180deg, var(--p3-hi) 0%, var(--p3-mid) 55%, var(--p3-lo) 100%);
+}
+
+.tug-lead-pill.is-p1 {
+  background: linear-gradient(180deg, var(--p1-hi), var(--p1-lo));
+}
+
+.tug-lead-pill.is-p2 {
+  background: linear-gradient(180deg, var(--p2-hi), var(--p2-lo));
+}
+
+.tug-lead-pill.is-p3 {
+  background: linear-gradient(180deg, var(--p3-hi), var(--p3-lo));
+}
+
+.hex-depth.is-p1 { fill: var(--p1-lip); }
+.hex-depth.is-p2 { fill: var(--p2-lip); }
+.hex-depth.is-p3 { fill: var(--p3-lip); }
+
+.hex-cell.is-p1 .hex-poly { stroke: var(--p1-stroke); }
+.hex-cell.is-p2 .hex-poly { stroke: var(--p2-stroke); }
+.hex-cell.is-p3 .hex-poly { stroke: var(--p3-stroke); }
+
+.area-badge-rim.is-p1 { fill: var(--p1-lip); }
+.area-badge-rim.is-p2 { fill: var(--p2-lip); }
+.area-badge-rim.is-p3 { fill: var(--p3-lip); }
+
+.score-delta-float.is-p1 { color: var(--p1-hi); }
+.score-delta-float.is-p2 { color: var(--p2-hi); }
+.score-delta-float.is-p3 { color: var(--p3-hi); }
+
+.fx-tile-pop.is-p1 { fill: var(--p1-hi); stroke: var(--p1-halo); }
+.fx-tile-pop.is-p2 { fill: var(--p2-hi); stroke: var(--p2-halo); }
+.fx-tile-pop.is-p3 { fill: var(--p3-hi); stroke: var(--p3-halo); }
+
+.fx-place-ring.is-p1 { stroke: var(--p1-halo); }
+.fx-place-ring.is-p2 { stroke: var(--p2-halo); }
+.fx-place-ring.is-p3 { stroke: var(--p3-halo); }
+
+.fx-edge-spark.is-p1 { stroke: var(--p1-halo); }
+.fx-edge-spark.is-p2 { stroke: var(--p2-halo); }
+.fx-edge-spark.is-p3 { stroke: var(--p3-halo); }
+
+.fx-clash-swords.is-win.is-p1 .fx-clash-back { stroke: var(--p1-mid); }
+.fx-clash-swords.is-win.is-p2 .fx-clash-back { stroke: var(--p2-mid); }
+.fx-clash-swords.is-win.is-p3 .fx-clash-back { stroke: var(--p3-mid); }
+
+.fx-clash-swords.is-win.is-p1 .fx-sword-blade { fill: var(--p1-hi); }
+.fx-clash-swords.is-win.is-p2 .fx-sword-blade { fill: var(--p2-hi); }
+.fx-clash-swords.is-win.is-p3 .fx-sword-blade { fill: var(--p3-hi); }
+
+/* 2. Topbar De-Cluttering During Active Match & Settings Extras */
+.app-shell.is-active-match .topbar-meta-btn {
+  display: none !important;
+}
+
+.app-shell.is-active-match .notif-dot {
+  opacity: 0.45;
+  animation: none;
+  box-shadow: none;
+}
+
+.menu-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  border: 1.4px solid var(--stroke-dark);
+  background: #ffd43b;
+  pointer-events: none;
+  z-index: 5;
+  opacity: 0.85;
+}
+
+.settings-extras-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.btn-settings-extra {
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+  border-radius: 12px;
+  gap: 6px;
+}
+
+.extra-count-pill {
+  position: relative;
+  z-index: 2;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: rgba(10, 14, 24, 0.5);
+  font-family: var(--font-body);
+  font-size: 0.64rem;
+  font-weight: 900;
+  color: #fff5b8;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 3. Centered Tug-of-War Pill (Single TIED / Leader Indicator) */
+.score-tug {
+  position: relative;
+  width: min(100%, 440px);
+  min-height: 24px;
+  display: flex;
+  align-items: center;
+  padding: 0 2px;
+  margin-bottom: 2px;
+}
+
+.score-tug-track {
+  width: 100%;
+  height: 11px;
+  border-radius: 999px;
+  border: 2px solid var(--stroke-dark);
+}
+
+.tug-lead-pill {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  padding: 2px 10px;
+  font-size: 0.64rem;
+  border-width: 2px;
+  letter-spacing: 0.05em;
+  box-shadow: 0 2px 0 rgba(8, 12, 20, 0.72), 0 0 8px rgba(0, 0, 0, 0.45);
+}
+
+/* 4. Upgraded High-Contrast Prep Stone Pill Segments */
+.pip-row {
+  width: 100%;
+  gap: 5px;
+  padding: 2px 2px 0;
+  min-height: 12px;
+}
+
+.pip {
+  flex: 1 1 0;
+  max-width: 28px;
+  min-width: 10px;
+  width: auto;
+  height: 9px;
+  border-radius: 999px;
+  transform: none;
+  border: 1.8px solid rgba(255, 255, 255, 0.30);
+  background: rgba(6, 10, 20, 0.72);
+  box-shadow: inset 0 1.5px 3px rgba(0, 0, 0, 0.62);
+}
+
+.flank-p1 .pip.is-filled {
+  background: linear-gradient(180deg, var(--p1-hi) 0%, var(--p1-mid) 58%, var(--p1-lo) 100%);
+  border-color: #12151f;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.68), 0 0 8px var(--p1-glow);
+  transform: scaleY(1.06);
+}
+
+.flank-p2 .pip.is-filled {
+  background: linear-gradient(180deg, var(--p2-hi) 0%, var(--p2-mid) 58%, var(--p2-lo) 100%);
+  border-color: #12151f;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.72), 0 0 8px var(--p2-glow);
+  transform: scaleY(1.06);
+}
+
+.flank-p3 .pip.is-filled {
+  background: linear-gradient(180deg, var(--p3-hi) 0%, var(--p3-mid) 58%, var(--p3-lo) 100%);
+  border-color: #12151f;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.72), 0 0 8px var(--p3-glow);
+  transform: scaleY(1.06);
+}
+
+@keyframes pipJewelPop {
+  0% { transform: scale(0.76); filter: brightness(1.6); }
+  50% { transform: scale(1.22, 1.32); filter: brightness(1.4); }
+  100% { transform: scaleY(1.06); filter: brightness(1); }
+}
+
+/* 5. Tactile Recessed Hex-Core Seed Emblems & Matching Legend Icon */
+.seed-well {
+  fill: rgba(8, 12, 22, 0.38);
+  stroke: rgba(0, 0, 0, 0.45);
+  stroke-width: 1.2;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.seed-well-rim {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.26);
+  stroke-width: 1;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.seed-core {
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.seed-core.is-p1 { fill: url(#grad-gem-p1); stroke: var(--p1-lip); }
+.seed-core.is-p2 { fill: url(#grad-gem-p2); stroke: var(--p2-lip); }
+.seed-core.is-p3 { fill: url(#grad-gem-p3); stroke: var(--p3-lip); }
+
+.seed-facet {
+  fill: rgba(255, 255, 255, 0.48);
+  pointer-events: none;
+}
+
+.seed-glint {
+  fill: rgba(255, 255, 255, 0.92);
+  pointer-events: none;
+}
+
+.legend-pip {
+  width: 13px;
+  height: 14px;
+  border-radius: 0;
+  border: none;
+  transform: none;
+  clip-path: polygon(50% 0%, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
+  background: linear-gradient(180deg, var(--p1-hi) 0%, var(--p1-mid) 58%, var(--p1-lo) 100%);
+  box-shadow: none;
+  filter: drop-shadow(0 0 4px var(--p1-glow));
+}
+
+/* 6. Bottom Bar Safe Hierarchy: Muted Slate New Button & Flat Recessed Clash Readout */
+.btn-slate {
+  --btn-hi: #4b5d7a;
+  --btn-mid: #32415c;
+  --btn-lo: #202b40;
+  --btn-lip: #101726;
+  color: #dbe6f7;
+}
+
+.btn-slate .btn-gloss {
+  opacity: 0.42;
+}
+
+.btn-slate.is-confirming {
+  --btn-hi: #ff8c66;
+  --btn-mid: #e64539;
+  --btn-lo: #b0211c;
+  --btn-lip: #69100e;
+  color: #ffffff;
+}
+
+.btn-slate.is-confirming .btn-gloss {
+  opacity: 0.72;
+}
+
+.dock-fight-pill {
+  background: rgba(8, 13, 25, 0.80);
+  border: 1.8px solid rgba(130, 160, 210, 0.24);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.65);
+  border-radius: 12px;
+  cursor: default;
+  pointer-events: none;
+}
+
+.rail-eyebrow-battle,
+.rail-eyebrow-replay {
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #b7cff5;
+  text-shadow: none;
+  font-family: var(--font-body);
+  font-weight: 900;
+  letter-spacing: 0.08em;
+  border-radius: 7px;
+  padding: 2px 7px;
+}
+
+/* 7. Polished Results / Verdict Modal */
+.modal-verdict-frame {
+  padding: 14px 16px 16px;
+  gap: 10px;
+}
+
+.verdict-top-bar {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.verdict-kicker {
+  font-family: var(--font-body);
+  font-size: 0.64rem;
+  font-weight: 900;
+  letter-spacing: 0.12em;
+  color: #9cb6e0;
+  text-transform: uppercase;
+}
+
+.btn-view-board {
+  position: relative;
+  top: auto;
+  right: auto;
+  min-height: 32px;
+  padding: 4px 11px;
+  font-size: 0.74rem;
+  border-radius: 999px;
+  gap: 5px;
+}
+
+.verdict-stars-modal[hidden] {
+  display: none !important;
+}
+
+.verdict-elo-wrap {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+
+.verdict-elo-wrap[hidden] {
+  display: none !important;
+}
+
+.verdict-elo-mode {
+  font-family: var(--font-body);
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: #a7c0e8;
+  letter-spacing: 0.04em;
+}
+
+.verdict-score-chip.is-p1 {
+  background: linear-gradient(180deg, var(--p1-chip-top), var(--p1-chip-bot));
+  --chip-glow: var(--p1-glow);
+  --chip-lip: var(--p1-lip);
+}
+
+.verdict-score-chip.is-p2 {
+  background: linear-gradient(180deg, var(--p2-chip-top), var(--p2-chip-bot));
+  --chip-glow: var(--p2-glow);
+  --chip-lip: var(--p2-lip);
+}
+
+.verdict-score-chip.is-p3 {
+  background: linear-gradient(180deg, var(--p3-chip-top), var(--p3-chip-bot));
+  --chip-glow: var(--p3-glow);
+  --chip-lip: var(--p3-lip);
+}
+
+.verdict-score-chip.is-winner {
+  border-color: #ffe866;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.42),
+    0 0 18px var(--chip-glow, rgba(255, 212, 59, 0.55)),
+    0 3px 0 var(--chip-lip, rgba(0, 0, 0, 0.45));
+}
+
+.verdict-score-chip.is-loser {
+  opacity: 0.82;
+}
+
+.vsc-head {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  max-width: 100%;
+}
+
+.vsc-crown {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1;
+  flex-shrink: 0;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.55));
+}
+
+/* 8. Mobile Portrait Ergonomics: Larger Board & Visible Micro-Labels (<= 900px) */
+@media (max-width: 900px) {
+  .app-shell {
+    padding: max(6px, env(safe-area-inset-top)) 6px max(12px, calc(10px + env(safe-area-inset-bottom))) !important;
+    gap: 3px !important;
+  }
+
+  .stage {
+    padding-top: 2px !important;
+    gap: 2px 8px !important;
+  }
+
+  .vs-badge {
+    top: 18px !important;
+    width: 24px !important;
+    height: 24px !important;
+    border-width: 2px !important;
+  }
+
+  .vs-inner {
+    font-size: 0.64rem !important;
+  }
+
+  .board-hero {
+    padding-top: 0 !important;
+    margin: 0 -4px;
+    gap: 2px;
+  }
+
+  .score-tug {
+    width: min(100%, 356px);
+    min-height: 20px;
+  }
+
+  .score-tug-track {
+    height: 10px;
+  }
+
+  .tug-lead-pill {
+    font-size: 0.58rem;
+    padding: 1px 8px;
+  }
+
+  .pip-row {
+    gap: 4px;
+    min-height: 10px;
+  }
+
+  .pip {
+    height: 8px;
+    min-width: 10px;
+  }
+
+  .app-shell.is-3p .pip-row {
+    gap: 3px;
+  }
+
+  .app-shell.is-3p .pip {
+    min-width: 8px;
+    height: 7px;
+  }
+
+  .modal-verdict-frame {
+    padding: 12px 14px 14px !important;
+    gap: 9px !important;
+  }
+
+  .verdict-modal-actions .btn-verdict-side,
+  .finished-dock .btn-replay,
+  .finished-dock .btn-share {
+    flex-direction: column;
+    gap: 2px;
+    width: auto !important;
+    min-width: 58px !important;
+    padding: 5px 10px !important;
+    min-height: 50px !important;
+  }
+
+  .verdict-modal-actions .btn-verdict-side .btn-label,
+  .finished-dock .btn-replay .btn-label,
+  .finished-dock .btn-share .btn-label {
+    display: block !important;
+    font-size: 0.62rem !important;
+    line-height: 1 !important;
+    letter-spacing: 0.02em;
+  }
+
+  .verdict-modal-actions .btn-verdict-side .dock-btn-svg,
+  .finished-dock .btn-replay .dock-btn-svg,
+  .finished-dock .btn-share .dock-btn-svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .dock-fight-pill {
+    gap: 6px;
+    padding: 4px 8px;
+  }
+
+  .rail-eyebrow-battle,
+  .rail-eyebrow-replay {
+    font-size: 0.62rem;
+    padding: 1px 6px;
   }
 }
 

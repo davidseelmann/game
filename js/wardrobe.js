@@ -368,8 +368,8 @@ export function buildMascotSVG(player = 1, { cosmeticId = 'none', theme = null, 
   const accMarkup = buildAccessoryMarkup(showCosmetic);
   const faceOverlayMarkup = buildFaceOverlayMarkup(showCosmetic);
 
-  const blushColor = player === 1 ? '#FFBAC4' : player === 2 ? '#A6F9FF' : '#C8FFAA';
-  const browStroke = player === 2 ? '#053B5E' : player === 3 ? '#074518' : '#6B100A';
+  const blushColor = pPalette.grad[0];
+  const browStroke = pPalette.depth;
 
   return `<svg class="mascot-svg mascot-p${player}" viewBox="0 0 60 62" width="${size}" height="${size}" fill="none" aria-hidden="true">
     ${accMarkup}

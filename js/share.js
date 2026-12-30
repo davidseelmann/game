@@ -346,46 +346,100 @@ export function renderMatchShareCanvas(canvas, {
     ctx.stroke();
   }
 
-  // Seed diamond markers
-  const seedR = Math.max(8, drawSize * 0.28);
+  // Compute collision-free area badge positions first so seed markers never collide underneath.
+  const badgePlacements = [];
+  const badgeCoveredKeys = new Set();
+  if (areasInfo && Array.isArray(areasInfo.areas)) {
+    for (const area of areasInfo.areas) {
+      let sumX = 0;
+      let sumY = 0;
+      let count = 0;
+      const nonSeed = [];
+      for (const k of area.cells || []) {
+        const p = posMap.get(k);
+        if (!p) continue;
+        sumX += p.x;
+        sumY += p.y;
+        count += 1;
+        if (!state.seedKeys.has(k)) nonSeed.push(k);
+      }
+      let badgeKey = area.labelKey;
+      if (count > 0) {
+        const avgX = sumX / count;
+        const avgY = sumY / count;
+        const pool = nonSeed.length > 0 ? nonSeed : area.cells;
+        let bestDistSq = Infinity;
+        for (const k of pool) {
+          const p = posMap.get(k);
+          if (!p) continue;
+          const dSq = (p.x - avgX) * (p.x - avgX) + (p.y - avgY) * (p.y - avgY);
+          if (dSq < bestDistSq) {
+            bestDistSq = dSq;
+            badgeKey = k;
+          }
+        }
+      }
+      if (!badgeKey || !posMap.has(badgeKey)) continue;
+      badgePlacements.push({ area, badgeKey });
+      badgeCoveredKeys.add(badgeKey);
+    }
+  }
+
+  // Tactile recessed hex-core seed emblems
+  const wellR = Math.max(9.5, drawSize * 0.34);
+  const coreR = wellR * 0.68;
   for (const key of state.seedKeys) {
+    if (badgeCoveredKeys.has(key)) continue;
     const owner = state.cells.get(key);
     if (!owner) continue;
     const pos = posMap.get(key);
-    ctx.beginPath();
-    ctx.moveTo(pos.x, pos.y - seedR);
-    ctx.lineTo(pos.x + seedR, pos.y);
-    ctx.lineTo(pos.x, pos.y + seedR);
-    ctx.lineTo(pos.x - seedR, pos.y);
-    ctx.closePath();
-    ctx.fillStyle = teamPal(owner).gem[0];
+    if (!pos) continue;
+    const pal = teamPal(owner);
+
+    // Recessed outer socket
+    drawHexPath(ctx, pos.x, pos.y, wellR, false);
+    ctx.fillStyle = 'rgba(8, 12, 22, 0.38)';
     ctx.fill();
-    ctx.lineWidth = 2.4;
-    ctx.strokeStyle = '#14161F';
+    ctx.lineWidth = 1.6;
+    ctx.strokeStyle = 'rgba(0, 0, 0, 0.42)';
     ctx.stroke();
+
+    // Inner beveled hex core
+    drawHexPath(ctx, pos.x, pos.y, coreR, false);
+    const cg = ctx.createLinearGradient(pos.x, pos.y - coreR, pos.x, pos.y + coreR);
+    cg.addColorStop(0, pal.gem[0]);
+    cg.addColorStop(0.55, pal.gem[1]);
+    cg.addColorStop(1, pal.gem[2]);
+    ctx.fillStyle = cg;
+    ctx.fill();
+    ctx.lineWidth = 1.8;
+    ctx.strokeStyle = pal.depth;
+    ctx.stroke();
+
+    // Specular highlight dot
+    ctx.beginPath();
+    ctx.arc(pos.x - coreR * 0.24, pos.y - coreR * 0.34, Math.max(1.8, coreR * 0.18), 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    ctx.fill();
   }
 
-  // Area size badges
-  if (areasInfo && Array.isArray(areasInfo.areas)) {
-    for (const area of areasInfo.areas) {
-      const pos = posMap.get(area.labelKey);
-      if (!pos) continue;
-      const isSeed = state.seedKeys.has(area.labelKey);
-      const cy = pos.y + (isSeed ? -drawSize * 0.44 : 0);
-      const r = String(area.size).length >= 2 ? 19 : 16.5;
-      ctx.beginPath();
-      ctx.arc(pos.x, cy, r, 0, Math.PI * 2);
-      ctx.fillStyle = teamPal(area.owner).badge[1];
-      ctx.fill();
-      ctx.lineWidth = 3.2;
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.stroke();
-      drawOutlinedText(ctx, String(area.size), pos.x, cy + 1, {
-        font: `900 18px ${fontDisplay}`,
-        fill: '#FFFFFF',
-        lineWidth: 3.5,
-      });
-    }
+  // Area size badges centered cleanly on collision-free tiles
+  for (const { area, badgeKey } of badgePlacements) {
+    const pos = posMap.get(badgeKey);
+    if (!pos) continue;
+    const r = String(area.size).length >= 2 ? 19 : 16.5;
+    ctx.beginPath();
+    ctx.arc(pos.x, pos.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = teamPal(area.owner).badge[1];
+    ctx.fill();
+    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.stroke();
+    drawOutlinedText(ctx, String(area.size), pos.x, pos.y + 1, {
+      font: `900 18px ${fontDisplay}`,
+      fill: '#FFFFFF',
+      lineWidth: 3.5,
+    });
   }
 
   // 6. Player Score Cards at bottom
