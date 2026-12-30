@@ -73,7 +73,6 @@ export function stateToOwnerArray(state, board = getFastBoard(state.radius)) {
 export function createSimScratch(n) {
   return {
     owner: new Uint8Array(n),
-    shaded: new Uint8Array(n),
     members: new Uint8Array(n),
     compStart: new Int16Array(n),
     compLen: new Int16Array(n),
@@ -87,21 +86,14 @@ export function createSimScratch(n) {
   };
 }
 
-export function getMaxRoundsForRadius(radius) {
-  if (radius <= 3) return 30;
-  if (radius === 4) return 40;
-  return 50;
-}
-
 /**
- * Rule-faithful, allocation-free Largest-First Per-Area Activation auto-fight simulator.
+ * Rule-faithful, allocation-free Largest-First Expansion-Only simulator.
  * - Each round, all connected areas are discovered via BFS, shuffled with Fisher-Yates,
  *   and stable-sorted descending by size so largest areas act first.
- * - Expanding into an empty tile claims it unshaded and increments that player's tile count.
- * - Attacking an enemy tile shades it on 1st hit (persisting indefinitely across rounds),
- *   and destroys it back to empty/available on 2nd hit regardless of attacker or size.
- * - No clash points; match ends immediately on elimination (<= 1 player with tiles),
- *   when the board fills, or at maxRounds (most tiles wins, ties draw).
+ * - Areas only expand into empty bordering tiles (no attacking, shading, or destruction).
+ *   Areas with no empty bordering tiles are skipped cleanly.
+ * - When the board fills (or no area can expand), each player scores 1 pt per owned tile
+ *   plus 1 pt per connected area. Highest score wins (ties draw).
  * Returns scores array indexed by player id.
  */
 export function fastAutoFightMulti(
@@ -109,14 +101,12 @@ export function fastAutoFightMulti(
   initialOwner,
   numPlayers,
   seed,
-  scratch = createSimScratch(board.n),
-  maxRounds = getMaxRoundsForRadius(board.radius)
+  scratch = createSimScratch(board.n)
 ) {
   const n = board.n;
   const adj = board.adj;
   const {
     owner,
-    shaded,
     members,
     compStart,
     compLen,
@@ -129,21 +119,10 @@ export function fastAutoFightMulti(
   } = scratch;
 
   owner.set(initialOwner);
-  shaded.fill(0);
 
-  const scores = new Int32Array(numPlayers + 1);
   let filled = 0;
   for (let i = 0; i < n; i++) {
-    const o = owner[i];
-    if (o !== 0) {
-      filled++;
-      if (o <= numPlayers) scores[o]++;
-    }
-  }
-
-  let alive = 0;
-  for (let p = 1; p <= numPlayers; p++) {
-    if (scores[p] > 0) alive++;
+    if (owner[i] !== 0) filled++;
   }
 
   let s = (seed | 0) || 0x9e3779b9;
@@ -154,7 +133,8 @@ export function fastAutoFightMulti(
     return s >>> 0;
   };
 
-  for (let round = 0; round < maxRounds && filled < n && alive > 1; round++) {
+  const maxRounds = n + 20;
+  for (let round = 0; filled < n && round < maxRounds; round++) {
     if (scratch.stamp >= 0x7ffffff0) {
       borderStamp.fill(0);
       bfsStamp.fill(0);
@@ -214,7 +194,8 @@ export function fastAutoFightMulti(
       compOrder[j + 1] = key;
     }
 
-    for (let k = 0; k < numComps && filled < n && alive > 1; k++) {
+    let expanded = false;
+    for (let k = 0; k < numComps && filled < n; k++) {
       if (scratch.stamp >= 0x7ffffff0) {
         borderStamp.fill(0);
         bfsStamp.fill(0);
@@ -228,32 +209,28 @@ export function fastAutoFightMulti(
 
       const bStamp = ++scratch.stamp;
       let borderLen = 0;
-      let firstSurviving = -1;
 
       for (let m = start; m < start + len; m++) {
         const u = members[m];
-        if (owner[u] !== p) continue;
-        if (firstSurviving === -1) firstSurviving = u;
         const ns = adj[u];
         for (let j = 0; j < ns.length; j++) {
           const v = ns[j];
-          if (borderStamp[v] !== bStamp && owner[v] !== p) {
+          if (borderStamp[v] !== bStamp && owner[v] === 0) {
             borderStamp[v] = bStamp;
             border[borderLen++] = v;
           }
         }
       }
 
-      if (firstSurviving === -1) continue;
-
-      // Same-round merge engulfment fallback: BFS live connected component
+      // Same-round merge engulfment fallback: BFS live connected component for empty neighbors
       if (borderLen === 0) {
+        const seedCell = members[start];
         const qStamp = ++scratch.stamp;
         const bStamp2 = ++scratch.stamp;
         let qh = 0;
         let qt = 0;
-        bfsStamp[firstSurviving] = qStamp;
-        bfsQueue[qt++] = firstSurviving;
+        bfsStamp[seedCell] = qStamp;
+        bfsQueue[qt++] = seedCell;
         while (qh < qt) {
           const u = bfsQueue[qh++];
           const ns = adj[u];
@@ -264,7 +241,7 @@ export function fastAutoFightMulti(
                 bfsStamp[v] = qStamp;
                 bfsQueue[qt++] = v;
               }
-            } else if (borderStamp[v] !== bStamp2) {
+            } else if (owner[v] === 0 && borderStamp[v] !== bStamp2) {
               borderStamp[v] = bStamp2;
               border[borderLen++] = v;
             }
@@ -274,22 +251,39 @@ export function fastAutoFightMulti(
       }
 
       const to = border[nextRand() % borderLen];
-      const tOwner = owner[to];
+      owner[to] = p;
+      filled++;
+      expanded = true;
+    }
 
-      if (tOwner === 0) {
-        owner[to] = p;
-        shaded[to] = 0;
-        filled++;
-        scores[p]++;
-      } else if (shaded[to] === 0) {
-        shaded[to] = 1;
-      } else {
-        owner[to] = 0;
-        shaded[to] = 0;
-        filled--;
-        scores[tOwner]--;
-        if (scores[tOwner] === 0) {
-          alive--;
+    if (!expanded) break;
+  }
+
+  // Final score: 1 pt per owned tile + 1 pt per connected area
+  const scores = new Int32Array(numPlayers + 1);
+  if (scratch.stamp >= 0x7ffffff0) {
+    borderStamp.fill(0);
+    bfsStamp.fill(0);
+    scratch.stamp = 0;
+  }
+  const scoreStamp = ++scratch.stamp;
+  for (let i = 0; i < n; i++) {
+    const p = owner[i];
+    if (p === 0 || p > numPlayers || bfsStamp[i] === scoreStamp) continue;
+    scores[p]++; // +1 pt for this connected area
+    let qh = 0;
+    let qt = 0;
+    bfsStamp[i] = scoreStamp;
+    bfsQueue[qt++] = i;
+    while (qh < qt) {
+      const u = bfsQueue[qh++];
+      scores[p]++; // +1 pt for each tile in the area
+      const ns = adj[u];
+      for (let j = 0; j < ns.length; j++) {
+        const v = ns[j];
+        if (owner[v] === p && bfsStamp[v] !== scoreStamp) {
+          bfsStamp[v] = scoreStamp;
+          bfsQueue[qt++] = v;
         }
       }
     }
@@ -302,10 +296,9 @@ export function fastAutoFight(
   board,
   initialOwner,
   seed,
-  scratch = createSimScratch(board.n),
-  maxRounds = getMaxRoundsForRadius(board.radius)
+  scratch = createSimScratch(board.n)
 ) {
-  const scores = fastAutoFightMulti(board, initialOwner, 2, seed, scratch, maxRounds);
+  const scores = fastAutoFightMulti(board, initialOwner, 2, seed, scratch);
   return scores[1] - scores[2];
 }
 

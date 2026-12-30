@@ -491,7 +491,7 @@ export function renderMatchShareCanvas(canvas, {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(
-    `${state.stats.clashes} Attacks  •  ${state.stats.destroys || 0} Lost  •  ${state.round} Rounds`,
+    `${state.stats.expansions} Expansions  •  ${state.stats.merges} Merges  •  ${state.round} Rounds`,
     W / 2,
     1244
   );

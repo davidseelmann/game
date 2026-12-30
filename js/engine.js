@@ -4,9 +4,9 @@ import { generateBoard, getNeighbors, parseKey } from './hex.js';
  * Board size presets.
  */
 export const PRESETS = Object.freeze({
-  small: Object.freeze({ id: 'small', label: 'Small (37)', radius: 3, markersPerPlayer: 3, maxRounds: 30 }),
-  standard: Object.freeze({ id: 'standard', label: 'Standard (61)', radius: 4, markersPerPlayer: 5, maxRounds: 40 }),
-  large: Object.freeze({ id: 'large', label: 'Large (91)', radius: 5, markersPerPlayer: 7, maxRounds: 50 }),
+  small: Object.freeze({ id: 'small', label: 'Small (37)', radius: 3, markersPerPlayer: 3 }),
+  standard: Object.freeze({ id: 'standard', label: 'Standard (61)', radius: 4, markersPerPlayer: 5 }),
+  large: Object.freeze({ id: 'large', label: 'Large (91)', radius: 5, markersPerPlayer: 7 }),
 });
 
 function createPlayerMap(numPlayers, initial = 0) {
@@ -92,7 +92,6 @@ export function createGame({
     preset: config.id,
     radius: config.radius,
     markersPerPlayer: config.markersPerPlayer,
-    maxRounds: config.maxRounds,
     numPlayers: playerCount,
     mode,
     coords,
@@ -101,7 +100,6 @@ export function createGame({
     neighborMap,
     cells,
     seedKeys: new Set(),
-    shadedKeys: new Set(),
     phase: 'prep', // 'prep' | 'fighting' | 'finished'
     turnOrder: resolvedOrder,
     startingPlayer: resolvedOrder[0],
@@ -110,7 +108,6 @@ export function createGame({
     scores: createPlayerMap(playerCount, 0),
     stats: {
       clashes: 0,
-      destroys: 0,
       wins: createPlayerMap(playerCount, 0),
       tieWins: createPlayerMap(playerCount, 0),
       selfMoves: 0,
@@ -121,7 +118,7 @@ export function createGame({
     round: 0,
     activationQueue: [],
     winner: null, // null | 1 | 2 | 3 | 0 (draw)
-    winReason: null, // null | 'filled' | 'elimination' | 'round_limit'
+    winReason: null, // null | 'filled'
     totalCells: coords.length,
     filledCells: 0,
   };
@@ -166,10 +163,9 @@ export function placeMarker(state, key) {
   const player = state.currentPlayer;
   state.cells.set(key, player);
   state.seedKeys.add(key);
-  state.shadedKeys.delete(key);
   state.markersPlaced[player] += 1;
-  state.scores[player] = (state.scores[player] || 0) + 1;
   state.filledCells += 1;
+  state.scores = computeScores(state);
 
   if (state.filledCells >= state.totalCells) {
     finalizeGame(state, 'filled');
@@ -305,14 +301,24 @@ export function countOwnedHexes(state) {
   return counts;
 }
 
-function collectOuterBorder(state, sourceCells, activePlayer) {
+export function computeScores(state, areasInfo = computeAreas(state)) {
+  const n = state.numPlayers || 2;
+  const counts = countOwnedHexes(state);
+  const scores = createPlayerMap(n, 0);
+  for (let p = 1; p <= n; p++) {
+    scores[p] = (counts[p] || 0) + (areasInfo.countByPlayer[p] || 0);
+  }
+  return scores;
+}
+
+function collectEmptyBorder(state, sourceCells) {
   const seen = new Set();
   const border = [];
   for (let i = 0; i < sourceCells.length; i++) {
     const neighbors = state.neighborMap.get(sourceCells[i]);
     for (let j = 0; j < neighbors.length; j++) {
       const nKey = neighbors[j];
-      if (!seen.has(nKey) && state.cells.get(nKey) !== activePlayer) {
+      if (!seen.has(nKey) && state.cells.get(nKey) === null) {
         seen.add(nKey);
         border.push(nKey);
       }
@@ -339,24 +345,14 @@ function collectLiveComponent(state, startKey, activePlayer) {
   return Array.from(visited);
 }
 
-function countAlivePlayers(state) {
-  const n = state.numPlayers || 2;
-  let alive = 0;
-  for (let p = 1; p <= n; p++) {
-    if ((state.scores[p] || 0) > 0) alive += 1;
-  }
-  return alive;
-}
-
 /**
- * Executes one auto-fight activation tick using Largest-First Per-Area Activation:
+ * Executes one auto-expand activation tick using Largest-First Expansion-Only rules:
  * - At the start of each round, every connected area is snapshotted, ties shuffled
  *   uniformly with rng, and sorted descending by size so largest areas act first.
- * - Expanding into an empty tile claims it (unshaded) and increments owned tile count.
- * - Attacking an enemy tile shades it on 1st hit (persisting indefinitely across rounds),
- *   and destroys it back to empty/available on 2nd hit regardless of attacker or size.
- * - Attacks award no clash points; scores track owned tiles. Match ends immediately on
- *   elimination (<= 1 player with tiles) or when the board fills (most tiles wins, ties draw).
+ * - Areas only expand into empty bordering tiles (no attacking, shading, or destruction).
+ *   Areas with no empty bordering tiles are skipped cleanly.
+ * - Scores track 1 pt per owned tile + 1 pt per connected area. Match ends when the
+ *   board fills (or no area can expand); highest score wins (ties draw).
  */
 export function stepTick(state, rng = Math.random) {
   if (state.phase !== 'fighting') {
@@ -368,34 +364,23 @@ export function stepTick(state, rng = Math.random) {
     return null;
   }
 
-  const maxRounds = state.maxRounds || 40;
-
+  let roundsStartedWithNoExpand = 0;
   while (state.phase === 'fighting') {
     if (state.activationQueue.length === 0) {
       if (state.filledCells >= state.totalCells) {
         finalizeGame(state, 'filled');
         return null;
       }
-      // Keep scores synced when entering a new round in case tests mutated state.cells directly
-      const counts = countOwnedHexes(state);
-      const n = state.numPlayers || 2;
-      for (let p = 1; p <= n; p++) {
-        state.scores[p] = counts[p] || 0;
-      }
-      if (countAlivePlayers(state) <= 1) {
-        finalizeGame(state, 'elimination');
-        return null;
-      }
-      if (state.round >= maxRounds) {
-        finalizeGame(state, 'round_limit');
+      if (roundsStartedWithNoExpand >= 1) {
+        // Every active area on the board was skipped with 0 empty neighbors.
+        finalizeGame(state, 'filled');
         return null;
       }
 
-      // Do NOT clear state.shadedKeys — shading persists indefinitely until destroyed or recaptured.
       state.round += 1;
       const { areas } = computeAreas(state);
       if (areas.length === 0) {
-        finalizeGame(state, 'elimination');
+        finalizeGame(state, 'filled');
         return null;
       }
       const queue = areas.map((a) => ({
@@ -413,22 +398,19 @@ export function stepTick(state, rng = Math.random) {
       // Stable descending sort: largest areas act first each round
       queue.sort((a, b) => b.size - a.size);
       state.activationQueue = queue;
+      roundsStartedWithNoExpand += 1;
     }
 
     const activation = state.activationQueue.shift();
     const activePlayer = activation.player;
-    let sourceCells = activation.cells.filter((k) => state.cells.get(k) === activePlayer);
-    if (sourceCells.length === 0) {
-      continue;
-    }
-
-    let borderCells = collectOuterBorder(state, sourceCells, activePlayer);
+    let sourceCells = activation.cells;
+    let borderCells = collectEmptyBorder(state, sourceCells);
 
     // Same-round merge engulfment fallback: if earlier activations claimed all
-    // non-friendly neighbors of this snapshot, use the live connected component.
+    // empty neighbors of this snapshot, use the live connected component.
     if (borderCells.length === 0) {
-      sourceCells = collectLiveComponent(state, sourceCells[0], activePlayer);
-      borderCells = collectOuterBorder(state, sourceCells, activePlayer);
+      sourceCells = collectLiveComponent(state, activation.cells[0], activePlayer);
+      borderCells = collectEmptyBorder(state, sourceCells);
       if (borderCells.length === 0) {
         continue;
       }
@@ -447,116 +429,41 @@ export function stepTick(state, rng = Math.random) {
       ? fromCandidates[0]
       : fromCandidates[Math.floor(rng() * fromCandidates.length)];
 
-    const targetOwner = state.cells.get(toKey);
-
     state.tick += 1;
 
-    if (targetOwner === null) {
-      // Check if claiming this hex merges 2+ existing distinct friendly areas
-      const preAreas = computeAreas(state);
-      const adjacentFriendlyAreaIds = new Set();
-      for (let i = 0; i < toNeighbors.length; i++) {
-        const nKey = toNeighbors[i];
-        if (state.cells.get(nKey) === activePlayer) {
-          adjacentFriendlyAreaIds.add(preAreas.cellToAreaId.get(nKey));
-        }
+    // Check if claiming this hex merges 2+ existing distinct friendly areas
+    const preAreas = computeAreas(state);
+    const adjacentFriendlyAreaIds = new Set();
+    for (let i = 0; i < toNeighbors.length; i++) {
+      const nKey = toNeighbors[i];
+      if (state.cells.get(nKey) === activePlayer) {
+        adjacentFriendlyAreaIds.add(preAreas.cellToAreaId.get(nKey));
       }
-      const merged = adjacentFriendlyAreaIds.size >= 2;
-      const mergedCount = adjacentFriendlyAreaIds.size;
-
-      state.cells.set(toKey, activePlayer);
-      state.shadedKeys.delete(toKey); // Freshly captured tiles start unshaded
-      state.filledCells += 1;
-      state.scores[activePlayer] = (state.scores[activePlayer] || 0) + 1;
-      state.stats.expansions += 1;
-      if (merged) {
-        state.stats.merges += 1;
-      }
-
-      let finished = false;
-      if (state.filledCells >= state.totalCells) {
-        finalizeGame(state, 'filled');
-        finished = true;
-      } else if (state.activationQueue.length === 0 && state.round >= maxRounds) {
-        finalizeGame(state, 'round_limit');
-        finished = true;
-      }
-
-      return {
-        type: 'expand',
-        player: activePlayer,
-        fromKey,
-        toKey,
-        merged,
-        mergedCount,
-        tick: state.tick,
-        round: state.round,
-        finished,
-      };
     }
+    const merged = adjacentFriendlyAreaIds.size >= 2;
+    const mergedCount = adjacentFriendlyAreaIds.size;
 
-    // Attack enemy tile — any attacker, any size, no clash points
-    state.stats.clashes += 1;
-
-    if (!state.shadedKeys.has(toKey)) {
-      state.shadedKeys.add(toKey);
-      let finished = false;
-      if (state.activationQueue.length === 0 && state.round >= maxRounds) {
-        finalizeGame(state, 'round_limit');
-        finished = true;
-      }
-      return {
-        type: 'clash',
-        outcome: 'shade',
-        player: activePlayer,
-        defender: targetOwner,
-        fromKey,
-        toKey,
-        shaded: true,
-        destroyed: false,
-        attackerWins: false,
-        pointWinner: null,
-        isTieWin: false,
-        tick: state.tick,
-        round: state.round,
-        finished,
-      };
+    state.cells.set(toKey, activePlayer);
+    state.filledCells += 1;
+    state.stats.expansions += 1;
+    if (merged) {
+      state.stats.merges += 1;
     }
-
-    // Second attack on a shaded tile destroys it back to empty/available
-    state.shadedKeys.delete(toKey);
-    state.seedKeys.delete(toKey);
-    state.cells.set(toKey, null);
-    state.filledCells = Math.max(0, state.filledCells - 1);
-    const liveCounts = countOwnedHexes(state);
-    const numPlayers = state.numPlayers || 2;
-    for (let p = 1; p <= numPlayers; p++) {
-      state.scores[p] = liveCounts[p] || 0;
-    }
-    state.stats.destroys = (state.stats.destroys || 0) + 1;
-    state.stats.wins[activePlayer] = (state.stats.wins[activePlayer] || 0) + 1;
+    state.scores = computeScores(state);
 
     let finished = false;
-    if (countAlivePlayers(state) <= 1) {
-      finalizeGame(state, 'elimination');
-      finished = true;
-    } else if (state.activationQueue.length === 0 && state.round >= maxRounds) {
-      finalizeGame(state, 'round_limit');
+    if (state.filledCells >= state.totalCells) {
+      finalizeGame(state, 'filled');
       finished = true;
     }
 
     return {
-      type: 'clash',
-      outcome: 'destroy',
+      type: 'expand',
       player: activePlayer,
-      defender: targetOwner,
       fromKey,
       toKey,
-      shaded: false,
-      destroyed: true,
-      attackerWins: true,
-      pointWinner: activePlayer,
-      isTieWin: false,
+      merged,
+      mergedCount,
       tick: state.tick,
       round: state.round,
       finished,
@@ -569,12 +476,12 @@ export function stepTick(state, rng = Math.random) {
 function finalizeGame(state, reason = 'filled') {
   state.phase = 'finished';
   state.winReason = reason;
-  const counts = countOwnedHexes(state);
+  const scores = computeScores(state);
   const n = state.numPlayers || 2;
   let maxScore = -Infinity;
   let winners = [];
   for (let p = 1; p <= n; p++) {
-    const sc = counts[p] || 0;
+    const sc = scores[p] || 0;
     state.scores[p] = sc;
     if (sc > maxScore) {
       maxScore = sc;
@@ -583,12 +490,11 @@ function finalizeGame(state, reason = 'filled') {
       winners.push(p);
     }
   }
-  state.shadedKeys.clear();
   state.winner = winners.length === 1 ? winners[0] : 0; // Draw when tied for first
 }
 
 /**
- * Runs auto-fight until the board fills, only 1 player remains, or safety cap is reached.
+ * Runs auto-expand until the board fills (or safety cap is reached).
  */
 export function runToCompletion(state, rng = Math.random, maxTicks = 50000) {
   let lastEvent = null;
@@ -598,7 +504,7 @@ export function runToCompletion(state, rng = Math.random, maxTicks = 50000) {
     steps += 1;
   }
   if (state.phase === 'fighting') {
-    finalizeGame(state, state.filledCells >= state.totalCells ? 'filled' : 'round_limit');
+    finalizeGame(state, 'filled');
   }
   return {
     winner: state.winner,
@@ -611,7 +517,6 @@ export function runToCompletion(state, rng = Math.random, maxTicks = 50000) {
     totalCells: state.totalCells,
     stats: {
       clashes: state.stats.clashes,
-      destroys: state.stats.destroys || 0,
       wins: { ...state.stats.wins },
       tieWins: { ...state.stats.tieWins },
       selfMoves: state.stats.selfMoves,

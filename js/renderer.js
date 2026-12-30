@@ -58,7 +58,6 @@ export class BoardRenderer {
       grid: el('g', { id: 'layer-grid' }),
       links: el('g', { id: 'layer-links' }),
       innerGrid: el('g', { id: 'layer-inner-grid' }),
-      shaded: el('g', { id: 'layer-shaded' }),
       stones: el('g', { id: 'layer-stones' }),
       hint: el('g', { id: 'layer-hint' }),
       labels: el('g', { id: 'layer-labels' }),
@@ -71,7 +70,6 @@ export class BoardRenderer {
       this.layers.grid,
       this.layers.links,
       this.layers.innerGrid,
-      this.layers.shaded,
       this.layers.stones,
       this.layers.hint,
       this.layers.labels,
@@ -193,31 +191,7 @@ export class BoardRenderer {
       })
     );
 
-    const shadedPat = el('pattern', {
-      id: 'pat-shaded',
-      width: '8',
-      height: '8',
-      patternUnits: 'userSpaceOnUse',
-      patternTransform: 'rotate(45)',
-    });
-    shadedPat.append(
-      el('rect', {
-        x: '0',
-        y: '0',
-        width: '4',
-        height: '8',
-        fill: 'rgba(8, 10, 20, 0.56)',
-      }),
-      el('rect', {
-        x: '4',
-        y: '0',
-        width: '1.5',
-        height: '8',
-        fill: 'rgba(255, 255, 255, 0.14)',
-      })
-    );
-
-    defs.append(trayFilter, badgeFilter, shadedPat);
+    defs.append(trayFilter, badgeFilter);
 
     return defs;
   }
@@ -365,7 +339,6 @@ export class BoardRenderer {
     this.layers.grid.innerHTML = '';
     this.layers.links.innerHTML = '';
     this.layers.innerGrid.innerHTML = '';
-    this.layers.shaded.innerHTML = '';
     this.layers.stones.innerHTML = '';
     this.layers.hint.innerHTML = '';
     this.layers.labels.innerHTML = '';
@@ -580,18 +553,15 @@ export class BoardRenderer {
       if (!node) continue;
 
       const isLegal = interactive && state.phase === 'prep' && owner === null && isLegalPlacement(state, key);
-      const isShaded = Boolean(owner !== null && state.shadedKeys && state.shadedKeys.has(key));
 
       node.group.classList.toggle('is-p1', owner === 1);
       node.group.classList.toggle('is-p2', owner === 2);
       node.group.classList.toggle('is-p3', owner === 3);
-      node.group.classList.toggle('is-shaded', isShaded);
       node.group.classList.toggle('is-legal', isLegal);
 
       node.depthPoly.classList.toggle('is-p1', owner === 1);
       node.depthPoly.classList.toggle('is-p2', owner === 2);
       node.depthPoly.classList.toggle('is-p3', owner === 3);
-      node.depthPoly.classList.toggle('is-shaded', isShaded);
 
       node.preview.setAttribute('fill', previewColor);
       node.group.setAttribute(
@@ -668,24 +638,6 @@ export class BoardRenderer {
             })
           );
         }
-      }
-    }
-
-    // Persistent shaded (1-hit) tile overlays — rendered above merged links, below seeds & badges
-    this.layers.shaded.innerHTML = '';
-    if (state.shadedKeys && state.shadedKeys.size > 0) {
-      const shadeSize = this.drawSize * 0.96;
-      for (const key of state.shadedKeys) {
-        if (state.cells.get(key) === null) continue;
-        const pos = this.positions.get(key);
-        if (!pos) continue;
-        const pts = hexPolygonPoints(pos.x, pos.y, shadeSize);
-        const sg = el('g', { class: 'hex-shaded-cell', 'data-key': key });
-        sg.append(
-          el('polygon', { class: 'hex-shaded-tint', points: pts }),
-          el('polygon', { class: 'hex-shaded-hatch', points: pts })
-        );
-        this.layers.shaded.appendChild(sg);
       }
     }
 
@@ -854,28 +806,6 @@ export class BoardRenderer {
     );
     this.layers.fx.appendChild(wrap);
     setTimeout(() => wrap.remove(), 280);
-  }
-
-  /**
-   * Crisp shatter/fade burst when a shaded tile is attacked a second time and lost.
-   */
-  playDestroyFX(key, defenderPlayer = 1) {
-    const pos = this.positions.get(key);
-    if (!pos) return;
-
-    while (this.layers.fx.childElementCount > 14) {
-      this.layers.fx.removeChild(this.layers.fx.firstChild);
-    }
-
-    const wrap = el('g', { transform: `translate(${pos.x.toFixed(2)}, ${pos.y.toFixed(2)})` });
-    wrap.appendChild(
-      el('polygon', {
-        class: `fx-tile-destroy is-p${defenderPlayer}`,
-        points: hexPolygonPoints(0, 0, this.drawSize * 0.96),
-      })
-    );
-    this.layers.fx.appendChild(wrap);
-    setTimeout(() => wrap.remove(), 340);
   }
 
   playEventFX(event, { fastMode = false, pace = null } = {}) {

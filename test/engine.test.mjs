@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { generateBoard, getNeighbors, hexDistance, keyFor } from '../js/hex.js';
 import {
   computeAreas,
+  computeScores,
+  countOwnedHexes,
   createGame,
   getLegalPlacements,
   isLegalPlacement,
@@ -189,149 +191,81 @@ test('largest areas act first each round and equal-size ties are shuffled unifor
   assert.deepEqual([...sizesBySeed].sort(), ['1-2', '2-1']);
 });
 
-test('first attack shades a single tile persistently; second attack by any attacker of any size destroys it back to empty; recapture clears shade', () => {
-  // Small (size-1) attacks larger (size-3) -> 1st hit shades only attacked tile, persists across rounds, 2nd hit destroys it
+test('expansion-only never attacks enemy tiles and skips hemmed-in areas cleanly', () => {
   const state = createGame({ preset: 'small' });
   state.phase = 'fighting';
+  // P1 at (0,0) surrounded on all 6 sides by P2 -> 0 empty neighbors!
   state.cells.set('0,0', 1);
-  state.seedKeys.add('0,0');
-  state.cells.set('1,0', 2);
-  state.seedKeys.add('1,0');
-  state.cells.set('2,0', 2);
-  state.cells.set('3,0', 2);
-  state.filledCells = 4;
-  state.scores = { 1: 1, 2: 3 };
-  state.round = 1;
-  // Force P1 (size-1) to attack neighbor '1,0' (index 0)
-  state.activationQueue = [{ player: 1, cells: ['0,0'], size: 1 }];
+  for (const nKey of state.neighborMap.get('0,0')) {
+    state.cells.set(nKey, 2);
+  }
+  state.filledCells = 7;
+  state.scores = computeScores(state);
 
-  const hit1 = stepTick(state, () => 0);
-  assert.equal(hit1.type, 'clash');
-  assert.equal(hit1.outcome, 'shade');
-  assert.equal(hit1.toKey, '1,0');
-  assert.equal(hit1.shaded, true);
-  assert.equal(hit1.destroyed, false);
-  assert.equal(state.shadedKeys.has('1,0'), true);
-  assert.equal(state.shadedKeys.has('2,0'), false);
-  assert.equal(state.shadedKeys.has('3,0'), false);
-  assert.equal(state.cells.get('1,0'), 2);
-  assert.equal(state.scores[1], 1);
-  assert.equal(state.scores[2], 3);
-  assert.equal(state.filledCells, 4);
-
-  // Advance round by queueing a new round while keeping '1,0' untouched -> shading MUST persist
-  state.activationQueue = [];
-  const nextEv = stepTick(state, () => 0.99); // start round 2, pick non-'1,0' target
-  assert.equal(nextEv.round, 2);
-  assert.equal(state.shadedKeys.has('1,0'), true, 'Shading must persist indefinitely across rounds');
-
-  // Now attack shaded '1,0' a second time with a size-1 P1 stone -> destroyed/available!
-  state.activationQueue = [{ player: 1, cells: ['0,0'], size: 1 }];
-  const hit2 = stepTick(state, () => 0);
-  assert.equal(hit2.type, 'clash');
-  assert.equal(hit2.outcome, 'destroy');
-  assert.equal(hit2.toKey, '1,0');
-  assert.equal(hit2.destroyed, true);
-  assert.equal(state.cells.get('1,0'), null);
-  assert.equal(state.shadedKeys.has('1,0'), false);
-  assert.equal(state.seedKeys.has('1,0'), false);
-  assert.equal(state.stats.destroys, 1);
-
-  // Recapturing the empty tile leaves it unshaded
-  const beforeRecap = state.filledCells;
-  state.activationQueue = [{ player: 1, cells: ['0,0'], size: 1 }];
-  const recap = stepTick(state, () => 0);
-  assert.equal(recap.type, 'expand');
-  assert.equal(recap.toKey, '1,0');
-  assert.equal(state.cells.get('1,0'), 1);
-  assert.equal(state.shadedKeys.has('1,0'), false);
-  assert.equal(state.filledCells, beforeRecap + 1);
+  const ev = stepTick(state, () => 0);
+  assert.ok(ev);
+  assert.equal(ev.type, 'expand');
+  assert.equal(ev.player, 2, 'Hemmed-in P1 area with 0 empty neighbors must be skipped');
+  assert.equal(state.cells.get('0,0'), 1, 'Enemy tile must never be attacked or flipped');
+  assert.equal(state.stats.clashes, 0);
+  assert.equal(state.filledCells, 8);
 });
 
-test('elimination ends match immediately and full-board awards win to most tiles', () => {
-  // Elimination: P2 has only 1 tile left (shaded at 1,0); P1 destroys it -> immediate P1 win
+test('scoring awards 1 pt per tile plus 1 pt per separate area during prep and end-of-game', () => {
+  // Live prep scoring: disconnected (+2), adjacent (+1), bridging 2 areas (+0 net)
   {
-    const state = createGame({ preset: 'small' });
-    state.phase = 'fighting';
-    state.cells.set('0,0', 1);
-    state.cells.set('1,0', 2);
-    state.shadedKeys.add('1,0');
-    state.filledCells = 2;
-    state.scores = { 1: 1, 2: 1 };
-    state.round = 1;
-    state.activationQueue = [{ player: 1, cells: ['0,0'], size: 1 }];
-
-    const ev = stepTick(state, () => 0); // neighbor '1,0'
-    assert.equal(ev.destroyed, true);
-    assert.equal(ev.finished, true);
-    assert.equal(state.phase, 'finished');
-    assert.equal(state.winReason, 'elimination');
-    assert.equal(state.winner, 1);
-    assert.equal(state.scores[1], 1);
-    assert.equal(state.scores[2], 0);
-    assert.equal(state.shadedKeys.size, 0);
+    const state = createGame({ preset: 'standard' });
+    placeMarker(state, '-2,0'); // P1: 1 tile + 1 area = 2
+    assert.equal(state.scores[1], 2);
+    placeMarker(state, '3,0'); // P2: 1 tile + 1 area = 2
+    assert.equal(state.scores[2], 2);
+    placeMarker(state, '0,0'); // P1 disconnected: 2 tiles + 2 areas = 4
+    assert.equal(state.scores[1], 4);
+    placeMarker(state, '3,-1'); // P2 adjacent: 2 tiles + 1 area = 3
+    assert.equal(state.scores[2], 3);
+    placeMarker(state, '-1,0'); // P1 bridges (-2,0) & (0,0): 3 tiles + 1 area = 4 (net +0!)
+    assert.equal(state.scores[1], 4);
   }
 
-  // Full board: P1 expands into last empty tile -> most tiles wins
+  // Final scoring: fewer tiles with more separate areas beats more tiles in 1 blob!
   {
     const state = createGame({ preset: 'small' });
     state.phase = 'fighting';
     for (const c of state.coords) {
-      if (c.key === '1,0') continue;
-      state.cells.set(c.key, c.q <= 0 ? 1 : 2);
+      if (c.key === '0,0') continue;
+      state.cells.set(c.key, 2);
     }
+    // 3 isolated P1 corners + 14-cell island D (17 cells total; claiming '0,0' gives 18 tiles, 4 areas = 22 pts)
+    // Remaining 19 P2 cells stay 1 connected region (19 tiles, 1 area = 20 pts)
+    const p1Keys = [
+      '-3,0',   // Island A (1)
+      '0,-3',   // Island B (1)
+      '-3,3',   // Island C (1)
+      '1,0', '2,0', '3,0',
+      '2,-1', '3,-1',
+      '2,-2', '3,-2', '3,-3', '2,-3',
+      '1,1', '2,1',
+      '1,2', '0,2', '0,3',
+    ];
+    for (const k of p1Keys) state.cells.set(k, 1);
     state.filledCells = state.totalCells - 1;
-    state.activationQueue = [{ player: 1, cells: ['0,0'], size: 1 }];
+    state.activationQueue = [{ player: 1, cells: ['1,0'], size: 1 }];
 
     const ev = stepTick(state, () => 0);
     assert.equal(ev.type, 'expand');
     assert.equal(ev.finished, true);
     assert.equal(state.phase, 'finished');
     assert.equal(state.winReason, 'filled');
+
+    const counts = countOwnedHexes(state);
+    const areas = computeAreas(state).countByPlayer;
+    assert.equal(state.scores[1], counts[1] + areas[1]);
+    assert.equal(state.scores[2], counts[2] + areas[2]);
+    assert.equal(counts[1], 18);
+    assert.equal(counts[2], 19);
+    assert.ok(areas[1] > areas[2]);
+    assert.ok(state.scores[1] > state.scores[2], `Expected P1 area bonus to win (${state.scores[1]} vs ${state.scores[2]})`);
     assert.equal(state.winner, 1);
-  }
-});
-
-test('maxRounds terminates game cleanly with round_limit and awards win to most tiles or draw', () => {
-  // P1 leads after 2 rounds
-  {
-    const state = createGame({ preset: 'small' });
-    assert.equal(state.maxRounds, 30);
-    assert.equal(createGame({ preset: 'standard' }).maxRounds, 40);
-    assert.equal(createGame({ preset: 'large' }).maxRounds, 50);
-
-    state.maxRounds = 2;
-    state.phase = 'fighting';
-    state.cells.set('0,0', 1);
-    state.cells.set('1,0', 1);
-    state.cells.set('3,0', 2);
-    state.filledCells = 3;
-    state.scores = { 1: 2, 2: 1 };
-
-    const summary = runToCompletion(state, mulberry32(101));
-    assert.equal(state.phase, 'finished');
-    assert.equal(summary.winReason, 'round_limit');
-    assert.equal(summary.rounds, 2);
-    assert.equal(state.shadedKeys.size, 0);
-    assert.equal(summary.winner, summary.scores[1] > summary.scores[2] ? 1 : summary.scores[2] > summary.scores[1] ? 2 : 0);
-  }
-
-  // Exact tie at maxRounds yields draw
-  {
-    const state = createGame({ preset: 'small' });
-    state.maxRounds = 1;
-    state.phase = 'fighting';
-    state.cells.set('-3,0', 1);
-    state.cells.set('3,0', 2);
-    state.filledCells = 2;
-    state.scores = { 1: 1, 2: 1 };
-
-    const summary = runToCompletion(state, () => 0);
-    assert.equal(summary.winReason, 'round_limit');
-    assert.equal(summary.rounds, 1);
-    assert.equal(summary.scores[1], 2);
-    assert.equal(summary.scores[2], 2);
-    assert.equal(summary.winner, 0);
   }
 });
 
@@ -422,8 +356,8 @@ test('per-area activation gives each connected area exactly 1 activation per rou
 
 test('fastAutoFight matches engine.js runToCompletion statistically', () => {
   const state = createGame({ preset: 'standard' });
-  const p1Coords = ['0,0', '1,0', '2,0', '-1,0', '-2,0'];
-  const p2Coords = ['0,1', '1,1', '0,2', '-1,2', '1,-1'];
+  const p1Coords = ['-2,0', '-1,0', '0,-2', '1,-2', '-2,2'];
+  const p2Coords = ['2,0', '1,0', '0,2', '-1,2', '2,-2'];
   for (const k of p1Coords) {
     state.cells.set(k, 1);
     state.filledCells += 1;
@@ -463,7 +397,7 @@ test('fastAutoFight matches engine.js runToCompletion statistically', () => {
   assert.ok(Math.abs(engRate - fastRate) < 0.1, `Expected rates within 10%, got ${engRate} vs ${fastRate}`);
 });
 
-test('Monte Carlo full games terminate cleanly with owned-tile scores and valid winReason', () => {
+test('Monte Carlo full games terminate cleanly with tile+area scores and zero attacks', () => {
   const rng = mulberry32(1337);
   const presets = ['small', 'standard', 'large'];
 
@@ -478,22 +412,20 @@ test('Monte Carlo full games terminate cleanly with owned-tile scores and valid 
 
       const summary = runToCompletion(state, rng);
       assert.equal(state.phase, 'finished');
-      assert.ok(
-        summary.winReason === 'filled' ||
-        summary.winReason === 'elimination' ||
-        summary.winReason === 'round_limit'
-      );
-      assert.equal(state.shadedKeys.size, 0);
+      assert.equal(summary.winReason, 'filled');
+      assert.equal(summary.filledCells, summary.totalCells);
+      assert.equal(summary.stats.clashes, 0);
       assert.equal(summary.stats.selfMoves, 0);
-      assert.ok(summary.scores[1] + summary.scores[2] === summary.filledCells);
-      if (summary.winReason === 'filled') {
-        assert.equal(summary.filledCells, summary.totalCells);
-      } else if (summary.winReason === 'elimination') {
-        assert.ok(summary.scores[1] === 0 || summary.scores[2] === 0);
-      } else {
-        assert.equal(summary.rounds, state.maxRounds);
-      }
-      assert.ok(summary.winner === 0 || summary.winner === 1 || summary.winner === 2);
+
+      const counts = countOwnedHexes(state);
+      const areas = computeAreas(state).countByPlayer;
+      assert.equal(summary.scores[1], counts[1] + areas[1]);
+      assert.equal(summary.scores[2], counts[2] + areas[2]);
+      assert.equal(counts[1] + counts[2], summary.totalCells);
+      assert.equal(
+        summary.winner,
+        summary.scores[1] > summary.scores[2] ? 1 : summary.scores[2] > summary.scores[1] ? 2 : 0
+      );
     }
   }
 });
@@ -615,72 +547,34 @@ test('3-player prep cycles 1 -> 2 -> 3 and transitions cleanly to fighting', () 
     }
   }
   assert.deepEqual(state.markersPlaced, { 1: 3, 2: 3, 3: 3 });
-  assert.deepEqual(state.scores, { 1: 3, 2: 3, 3: 3 });
+  // Each player placed 1 adjacent pair (2 tiles + 1 area = 3) + 1 isolated seed (1 tile + 1 area = 2) = 5 pts
+  assert.deepEqual(state.scores, { 1: 5, 2: 5, 3: 5 });
 });
 
-test('3-player cross-player double hit shades then destroys tile regardless of attacker or size', () => {
+test('3-player expansion-only never attacks enemy tiles and fills board cleanly', () => {
   const state = createGame({ preset: 'small', mode: 'ai-3p' });
   state.phase = 'fighting';
-  state.cells.set('0,0', 1); // target owned by P1
-  state.cells.set('-1,0', 2); // P2 size-1
-  state.cells.set('1,0', 3); // P3 size-1
-  state.filledCells = 3;
-  state.scores = { 1: 1, 2: 1, 3: 1 };
-  state.round = 1;
+  state.cells.set('0,0', 1); // surrounded on 4 sides by P2/P3, 2 empty
+  state.cells.set('-1,0', 2);
+  state.cells.set('1,0', 3);
+  state.cells.set('0,-1', 2);
+  state.cells.set('0,1', 3);
+  state.filledCells = 5;
+  state.scores = computeScores(state);
 
-  // P2 hits P1's (0,0) -> shades it
-  state.activationQueue = [{ player: 2, cells: ['-1,0'], size: 1 }];
-  const ev1 = stepTick(state, () => 0); // neighbor '0,0'
-  assert.equal(ev1.type, 'clash');
-  assert.equal(ev1.outcome, 'shade');
-  assert.equal(state.shadedKeys.has('0,0'), true);
-  assert.equal(state.cells.get('0,0'), 1);
-
-  // P3 (different attacker!) hits shaded (0,0) -> destroys it & eliminates P1
-  state.activationQueue = [{ player: 3, cells: ['1,0'], size: 1 }];
-  const ev2 = stepTick(state, () => 0.5); // find '0,0' deterministically below if needed
-  if (ev2.toKey !== '0,0') {
-    const s2 = createGame({ preset: 'small', mode: 'ai-3p' });
-    s2.phase = 'fighting';
-    s2.cells.set('0,0', 1);
-    s2.cells.set('-1,0', 2);
-    s2.cells.set('1,0', 3);
-    s2.shadedKeys.add('0,0');
-    s2.filledCells = 3;
-    s2.scores = { 1: 1, 2: 1, 3: 1 };
-    s2.round = 1;
-    let found = null;
-    for (let i = 0; i < 40; i++) {
-      const clone = createGame({ preset: 'small', mode: 'ai-3p' });
-      clone.phase = 'fighting';
-      clone.cells = new Map(s2.cells);
-      clone.shadedKeys = new Set(s2.shadedKeys);
-      clone.filledCells = 3;
-      clone.scores = { 1: 1, 2: 1, 3: 1 };
-      clone.round = 1;
-      clone.activationQueue = [{ player: 3, cells: ['1,0'], size: 1 }];
-      const cand = stepTick(clone, () => i / 40);
-      if (cand.toKey === '0,0') {
-        found = cand;
-        assert.equal(cand.outcome, 'destroy');
-        assert.equal(clone.cells.get('0,0'), null);
-        assert.equal(clone.shadedKeys.has('0,0'), false);
-        assert.equal(clone.scores[1], 0);
-        assert.equal(clone.scores[2], 1);
-        assert.equal(clone.scores[3], 1);
-        break;
-      }
-    }
-    assert.ok(found, 'Expected P3 to hit shaded (0,0)');
-  } else {
-    assert.equal(ev2.outcome, 'destroy');
-    assert.equal(state.cells.get('0,0'), null);
-    assert.equal(state.scores[1], 0);
+  const summary = runToCompletion(state, mulberry32(303));
+  assert.equal(summary.winReason, 'filled');
+  assert.equal(summary.filledCells, summary.totalCells);
+  assert.equal(summary.stats.clashes, 0);
+  const counts = countOwnedHexes(state);
+  const areas = computeAreas(state).countByPlayer;
+  for (let p = 1; p <= 3; p++) {
+    assert.equal(summary.scores[p], counts[p] + areas[p]);
   }
 });
 
-test('3-player winner and tied-for-first draw finalize properly on board fill', () => {
-  // Unique winner P3 (most tiles)
+test('3-player winner and tied-for-first draw finalize properly on board fill with tile+area scores', () => {
+  // Unique winner P3 (most tiles + area)
   {
     const state = createGame({ preset: 'small', mode: 'ai-3p' });
     state.phase = 'fighting';
@@ -697,6 +591,9 @@ test('3-player winner and tied-for-first draw finalize properly on board fill', 
     assert.equal(state.phase, 'finished');
     assert.equal(state.winReason, 'filled');
     assert.equal(state.winner, 3);
+    const counts = countOwnedHexes(state);
+    const areas = computeAreas(state).countByPlayer;
+    assert.equal(state.scores[3], counts[3] + areas[3]);
   }
 
   // Exact tie between P1 and P3 -> draw (0)
@@ -704,7 +601,6 @@ test('3-player winner and tied-for-first draw finalize properly on board fill', 
     const state = createGame({ preset: 'small', mode: 'ai-3p' });
     state.phase = 'fighting';
     const keys = state.coords.map((c) => c.key).filter((k) => k !== '0,0' && k !== '1,0');
-    // 37 total: P1 gets 0,0 + 1,0 + 13 = 15; P3 gets 15; P2 gets 7
     state.cells.set('0,0', 1);
     for (let i = 0; i < keys.length; i++) {
       state.cells.set(keys[i], i < 13 ? 1 : i < 28 ? 3 : 2);
@@ -714,9 +610,14 @@ test('3-player winner and tied-for-first draw finalize properly on board fill', 
     const ev = stepTick(state, () => 0);
     assert.equal(ev.finished, true);
     assert.equal(state.phase, 'finished');
-    assert.equal(state.winner, 0);
-    assert.equal(state.scores[1], 15);
-    assert.equal(state.scores[3], 15);
+    const counts = countOwnedHexes(state);
+    const areas = computeAreas(state).countByPlayer;
+    for (let p = 1; p <= 3; p++) {
+      assert.equal(state.scores[p], counts[p] + areas[p]);
+    }
+    const maxS = Math.max(state.scores[1], state.scores[2], state.scores[3]);
+    const winners = [1, 2, 3].filter((p) => state.scores[p] === maxS);
+    assert.equal(state.winner, winners.length === 1 ? winners[0] : 0);
   }
 });
 
@@ -737,26 +638,16 @@ test('3-player AI plays full games cleanly with low latency on large (91) boards
       assert.equal(placeMarker(state, move).ok, true);
     }
     const summary = runToCompletion(state, rng);
-    assert.ok(
-      summary.winReason === 'filled' ||
-      summary.winReason === 'elimination' ||
-      summary.winReason === 'round_limit'
-    );
-    assert.equal(summary.scores[1] + summary.scores[2] + summary.scores[3], summary.filledCells);
-    if (summary.winReason === 'filled') {
-      assert.equal(summary.filledCells, summary.totalCells);
-    } else if (summary.winReason === 'round_limit') {
-      assert.equal(summary.rounds, state.maxRounds);
-    } else {
-      assert.ok(
-        [summary.scores[1], summary.scores[2], summary.scores[3]].filter((sc) => sc > 0).length <= 1
-      );
+    assert.equal(summary.winReason, 'filled');
+    assert.equal(summary.filledCells, summary.totalCells);
+    assert.equal(summary.stats.clashes, 0);
+    const counts = countOwnedHexes(state);
+    const areas = computeAreas(state).countByPlayer;
+    assert.equal(counts[1] + counts[2] + counts[3], summary.totalCells);
+    for (let p = 1; p <= 3; p++) {
+      assert.equal(summary.scores[p], counts[p] + areas[p]);
     }
     assert.ok(summary.winner >= 0 && summary.winner <= 3);
-    assert.ok(
-      summary.stats.wins[1] + summary.stats.wins[2] + summary.stats.wins[3] <=
-      summary.stats.clashes
-    );
     assert.equal(summary.stats.selfMoves, 0);
   }
 

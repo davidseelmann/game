@@ -5863,59 +5863,6 @@ body,
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.55));
 }
 
-/* Shaded (1-Hit) Tile Overlay, Shatter Destroy FX & Legend Swatch */
-.hex-cell.is-shaded .hex-poly {
-  filter: brightness(0.76) saturate(0.72);
-}
-
-.hex-shaded-tint {
-  fill: rgba(10, 12, 24, 0.36);
-  pointer-events: none;
-}
-
-.hex-shaded-hatch {
-  fill: url(#pat-shaded);
-  stroke: rgba(255, 232, 140, 0.68);
-  stroke-width: 1.9;
-  stroke-linejoin: round;
-  pointer-events: none;
-}
-
-.fx-tile-destroy {
-  fill: rgba(255, 240, 180, 0.55);
-  stroke: #fff066;
-  stroke-width: 2.6;
-  stroke-linejoin: round;
-  pointer-events: none;
-  animation: tileDestroyPop 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.fx-tile-destroy.is-p1 { fill: var(--p1-hi); stroke: #fff2a6; }
-.fx-tile-destroy.is-p2 { fill: var(--p2-hi); stroke: #e0fcff; }
-.fx-tile-destroy.is-p3 { fill: var(--p3-hi); stroke: #e8ffd9; }
-
-@keyframes tileDestroyPop {
-  0% { opacity: 0.96; transform: scale(1); }
-  55% { opacity: 0.65; transform: scale(1.16); stroke-width: 3.6; }
-  100% { opacity: 0; transform: scale(0.72); stroke-width: 0.8; }
-}
-
-.legend-shaded {
-  width: 17px;
-  height: 18px;
-  flex-shrink: 0;
-  clip-path: polygon(50% 0%, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
-  background:
-    repeating-linear-gradient(
-      45deg,
-      rgba(8, 10, 20, 0.62) 0 3px,
-      rgba(255, 255, 255, 0.14) 3px 4.5px,
-      transparent 4.5px 7px
-    ),
-    linear-gradient(180deg, var(--p1-hi), var(--p1-mid));
-  filter: drop-shadow(0 0 2px rgba(255, 232, 140, 0.75));
-}
-
 /* 8. Mobile Portrait Ergonomics: Larger Board & Visible Micro-Labels (<= 900px) */
 @media (max-width: 900px) {
   .app-shell {

@@ -1549,7 +1549,7 @@ function runTickStep() {
     if (!ev) break;
     speedController.recordEvent(ev);
     events.push(ev);
-    if (ev.type === 'expand' || ev.destroyed || ev.finished || state.phase === 'finished') {
+    if (ev.type === 'expand' || ev.finished || state.phase === 'finished') {
       break;
     }
   }
@@ -1567,9 +1567,6 @@ function runTickStep() {
   }
 
   const bigScorePlayers = new Set();
-  const numPlayers = state.numPlayers || 2;
-  const now = performance.now();
-  const floaterMinGap = profile.fxPace === 'slow' ? 0 : profile.fxPace === 'fast' ? 110 : 45;
 
   for (const ev of events) {
     if (ev.type === 'expand') {
@@ -1588,38 +1585,6 @@ function runTickStep() {
           vfx.spawnPopup(mergePt.x, mergePt.y - 8, 'MERGE!', { color: '#FFF275', size: 13, duration: 0.62, vy: -42, tag: 'merge' });
         }
       }
-    } else if (ev.type === 'clash' && ev.destroyed) {
-      if (ev.player === 1 || ev.defender === 1) {
-        audio.playClashWin(comboAudioStep++);
-        vfx.triggerHitstop(JUICE_CONFIG.hitstop.clashMs);
-        if (ev.player === 1) mascotAnimator.setMood('happy', 550, '.mascot-p1');
-      }
-      if (ev.defender >= 1 && ev.defender <= numPlayers) {
-        const defWrap = getScoreWrapEl(ev.defender);
-        if (defWrap) bounceElement(defWrap, 'is-scoring', 280);
-        if (now - (lastFloaterTimeByPlayer[ev.defender] || 0) >= floaterMinGap) {
-          lastFloaterTimeByPlayer[ev.defender] = now;
-          const fl = getScoreFloatersEl(ev.defender);
-          if (fl) {
-            const node = document.createElement('span');
-            node.className = `score-delta-float is-p${ev.defender}`;
-            node.textContent = '-1';
-            fl.appendChild(node);
-            setTimeout(() => node.remove(), 700);
-          }
-        }
-      }
-      if (animationsEnabled) {
-        renderer.playDestroyFX(ev.toKey, ev.defender);
-        const destroyPt = renderer.getHexClientPoint(ev.toKey);
-        if (destroyPt) {
-          const defColor = (PLAYER_COLORS[ev.defender] || PLAYER_COLORS[1]).spark;
-          vfx.spawnDustPuff(destroyPt.x, destroyPt.y);
-          vfx.spawnBurst(destroyPt.x, destroyPt.y, { color: defColor, count: 10, spread: 145 });
-        }
-      }
-    } else if (ev.type === 'clash' && ev.shaded && (ev.player === 1 || ev.defender === 1) && profile.fxPace !== 'fast') {
-      audio.playGentleBonk();
     }
   }
 
@@ -1631,33 +1596,12 @@ function runTickStep() {
 
   syncUI({ bounceAreaKeys: bounceKeys, bigScorePlayers });
 
-  if (animationsEnabled) {
-    if (events.length === 1) {
-      if (lastEvent.type === 'clash') {
-        renderer.playEventFX(lastEvent, { pace: profile.fxPace });
-      } else if (lastEvent.type === 'expand') {
-        renderer.playClaimPopFX(lastEvent.toKey, lastEvent.player);
-        if (lastEvent.merged && profile.enableMergeSparkles) {
-          const mergePt = renderer.getHexClientPoint(lastEvent.toKey);
-          if (mergePt) {
-            spawnSparkleBurst(mergePt.x, mergePt.y, { color: '#FFF066', count: 8, spread: 42 });
-          }
-        }
-      }
-    } else {
-      const clashEvents = events.filter((ev) => ev.type === 'clash');
-      const toShow = clashEvents.slice(-profile.maxClashFxPerBatch);
-      for (const clashEv of toShow) {
-        renderer.playEventFX(clashEv, { pace: profile.fxPace });
-      }
-      if (lastEvent.type === 'expand') {
-        renderer.playClaimPopFX(lastEvent.toKey, lastEvent.player);
-        if (lastEvent.merged && profile.enableMergeSparkles) {
-          const mergePt = renderer.getHexClientPoint(lastEvent.toKey);
-          if (mergePt) {
-            spawnSparkleBurst(mergePt.x, mergePt.y, { color: '#FFF066', count: 8, spread: 42 });
-          }
-        }
+  if (animationsEnabled && lastEvent.type === 'expand') {
+    renderer.playClaimPopFX(lastEvent.toKey, lastEvent.player);
+    if (lastEvent.merged && profile.enableMergeSparkles) {
+      const mergePt = renderer.getHexClientPoint(lastEvent.toKey);
+      if (mergePt) {
+        spawnSparkleBurst(mergePt.x, mergePt.y, { color: '#FFF066', count: 8, spread: 42 });
       }
     }
   }
@@ -1724,16 +1668,16 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
   animateScoreTo(dom.scoreP2, 2, state.scores[2], { big: Boolean(bigScorePlayers?.has(2)) });
   if (is3P) animateScoreTo(dom.scoreP3, 3, state.scores[3] || 0, { big: Boolean(bigScorePlayers?.has(3)) });
 
-  const m1 = areasInfo.largestByPlayer[1] || 0;
-  const m2 = areasInfo.largestByPlayer[2] || 0;
-  const a1 = areasInfo.countByPlayer[1];
-  const a2 = areasInfo.countByPlayer[2];
-  dom.hexesP1.textContent = String(m1);
-  dom.hexesP2.textContent = String(m2);
+  const t1 = ownedCounts[1] || 0;
+  const t2 = ownedCounts[2] || 0;
+  const a1 = areasInfo.countByPlayer[1] || 0;
+  const a2 = areasInfo.countByPlayer[2] || 0;
+  dom.hexesP1.textContent = String(t1);
+  dom.hexesP2.textContent = String(t2);
   dom.areasP1.textContent = String(a1);
   dom.areasP2.textContent = String(a2);
-  if (dom.hexesLabelP1) dom.hexesLabelP1.textContent = 'Max';
-  if (dom.hexesLabelP2) dom.hexesLabelP2.textContent = 'Max';
+  if (dom.hexesLabelP1) dom.hexesLabelP1.textContent = t1 === 1 ? 'Tile' : 'Tiles';
+  if (dom.hexesLabelP2) dom.hexesLabelP2.textContent = t2 === 1 ? 'Tile' : 'Tiles';
   if (dom.areasLabelP1) dom.areasLabelP1.textContent = a1 === 1 ? 'Area' : 'Areas';
   if (dom.areasLabelP2) dom.areasLabelP2.textContent = a2 === 1 ? 'Area' : 'Areas';
 
@@ -1741,11 +1685,11 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
   renderPips(dom.pipsP2, state.markersPlaced[2], state.markersPerPlayer);
 
   if (is3P) {
-    const m3 = areasInfo.largestByPlayer[3] || 0;
+    const t3 = ownedCounts[3] || 0;
     const a3 = areasInfo.countByPlayer[3] || 0;
-    if (dom.hexesP3) dom.hexesP3.textContent = String(m3);
+    if (dom.hexesP3) dom.hexesP3.textContent = String(t3);
     if (dom.areasP3) dom.areasP3.textContent = String(a3);
-    if (dom.hexesLabelP3) dom.hexesLabelP3.textContent = 'Max';
+    if (dom.hexesLabelP3) dom.hexesLabelP3.textContent = t3 === 1 ? 'Tile' : 'Tiles';
     if (dom.areasLabelP3) dom.areasLabelP3.textContent = a3 === 1 ? 'Area' : 'Areas';
     renderPips(dom.pipsP3, state.markersPlaced[3] || 0, state.markersPerPlayer);
   }
@@ -1840,7 +1784,7 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
     if (caption) {
       caption.classList.remove('is-lead', 'is-behind', 'is-tied');
       if (isPrep || totalScore === 0 || uniqueLeader === null) {
-        caption.textContent = 'TILES';
+        caption.textContent = 'PTS';
       } else if (uniqueLeader === p) {
         caption.textContent = `+${leadGap}`;
         caption.classList.add('is-lead');
@@ -1871,7 +1815,7 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
       if (dom.tugLeadPill) {
         dom.tugLeadPill.classList.remove('is-p1', 'is-p2', 'is-p3', 'is-tied');
         if (totalScore === 0) {
-          dom.tugLeadPill.textContent = 'CLASH!';
+          dom.tugLeadPill.textContent = 'EXPAND!';
           dom.tugLeadPill.classList.add('is-tied');
         } else if (uniqueLeader === null) {
           dom.tugLeadPill.textContent = 'TIED';
@@ -1993,7 +1937,7 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
 
   if (dom.fightDockStatus) dom.fightDockStatus.hidden = !isFighting;
   if (dom.fightDockEyebrow) {
-    dom.fightDockEyebrow.textContent = isReplayMode ? 'Replay' : 'Round';
+    dom.fightDockEyebrow.textContent = isReplayMode ? 'Replay' : 'Expand';
     dom.fightDockEyebrow.classList.toggle('rail-eyebrow-replay', isReplayMode);
     dom.fightDockEyebrow.classList.toggle('rail-eyebrow-battle', !isReplayMode);
   }
@@ -2022,12 +1966,12 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
     dom.phaseDetail.textContent = `${totalPlaced} / ${totalToPlace}`;
     dom.progressFill.style.width = `${Math.round((totalPlaced / totalToPlace) * 100)}%`;
   } else if (isFighting) {
-    dom.fightCounter.textContent = `${state.round} / ${state.maxRounds || 40}`;
+    dom.fightCounter.textContent = `${state.filledCells} / ${state.totalCells}`;
     dom.playPauseSvg.innerHTML = isPaused ? ICON_PLAY : ICON_PAUSE;
     dom.playPauseLabel.textContent = isPaused ? 'Resume' : 'Pause';
     dom.btnPlayPause.classList.toggle('btn-emerald', isPaused);
     dom.btnPlayPause.classList.toggle('btn-royal', !isPaused);
-    dom.btnPlayPause.setAttribute('aria-label', isPaused ? 'Resume auto-fight' : 'Pause auto-fight');
+    dom.btnPlayPause.setAttribute('aria-label', isPaused ? 'Resume auto-expand' : 'Pause auto-expand');
   } else {
     const isLocal2P = state.mode === 'local-2p';
     const hasEloWrap = Boolean(dom.verdictEloWrap && !dom.verdictEloWrap.hidden);
@@ -2045,17 +1989,14 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
       dom.verdictTitle.textContent = 'DRAW!';
     }
     if (dom.verdictSubtitle) {
-      const byElim = state.winReason === 'elimination';
       if (state.winner === 0) {
         dom.verdictSubtitle.textContent = hasEloWrap ? 'Even match' : `Even match · ${state.totalCells} Hex`;
       } else if (!isLocal2P && state.winner >= 2) {
-        dom.verdictSubtitle.textContent = byElim ? `${names[state.winner]} eliminated you` : `${names[state.winner]} won`;
+        dom.verdictSubtitle.textContent = `${names[state.winner]} won`;
       } else if (isLocal2P) {
-        dom.verdictSubtitle.textContent = byElim ? `Elimination · ${state.totalCells} Hex` : `Local 2P · ${state.totalCells} Hex`;
+        dom.verdictSubtitle.textContent = `Local 2P · ${state.totalCells} Hex`;
       } else {
-        dom.verdictSubtitle.textContent = byElim
-          ? `Eliminated ${names[2]}${is3P ? ' & ' + names[3] : ''}!`
-          : `Defeated ${names[2]}${is3P ? ' & ' + names[3] : ''}`;
+        dom.verdictSubtitle.textContent = `Defeated ${names[2]}${is3P ? ' & ' + names[3] : ''}`;
       }
     }
     if (dom.verdictScores) {
@@ -2085,7 +2026,7 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
         dom.verdictScores.appendChild(chip);
       }
     }
-    dom.verdictMeta.textContent = `${state.stats.clashes} Attacks • ${state.stats.destroys || 0} Lost • ${state.round} Rounds`;
+    dom.verdictMeta.textContent = `${state.stats.expansions} Expansions • ${state.stats.merges} Merges • ${state.round} Rounds`;
   }
 
   const interactive = isPrep && !isAIThinking && !isComputerPlayer(state.currentPlayer);
