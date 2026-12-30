@@ -203,7 +203,7 @@ test('BoardRenderer.render draws recessed hex-core seeds and avoids badge-on-see
     const renderer = new BoardRenderer(svg);
 
     // Case 1: Area with 1 seed + 2 non-seed tiles -> badge placed on a non-seed tile, seed rendered as hex core
-    const state = createGame({ preset: 'small', mode: 'ai-easy', numPlayers: 2 });
+    const state = createGame({ preset: 'small', mode: 'ai-easy', numPlayers: 2, blockedKeys: [] });
     state.phase = 'fighting';
     state.cells.set('0,0', 1);
     state.seedKeys.add('0,0');
@@ -221,7 +221,7 @@ test('BoardRenderer.render draws recessed hex-core seeds and avoids badge-on-see
     assert.equal(seedGroup.children.some((c) => c.attrs.class?.includes('seed-diamond-outer')), false);
 
     // Case 2: All-seed cluster (2 adjacent seeds) -> badge covers one seed tile and hides that seed emblem
-    const state2 = createGame({ preset: 'small', mode: 'ai-easy', numPlayers: 2 });
+    const state2 = createGame({ preset: 'small', mode: 'ai-easy', numPlayers: 2, blockedKeys: [] });
     state2.phase = 'prep';
     state2.cells.set('0,0', 1);
     state2.seedKeys.add('0,0');
@@ -234,6 +234,21 @@ test('BoardRenderer.render draws recessed hex-core seeds and avoids badge-on-see
     assert.ok(coveredKey === '0,0' || coveredKey === '1,0');
     // Only the uncovered seed emblem should remain (zero badge-on-seed collision)
     assert.equal(renderer.layers.stones.childElementCount, 1);
+
+    // Case 3: Blocked obstacle tiles (3-2-1) render .is-blocked, rock links, and .blocked-emblem
+    const state3 = createGame({
+      preset: 'small',
+      mode: 'ai-easy',
+      numPlayers: 2,
+      blockedKeys: ['0,0', '1,0', '2,0', '-2,0', '-2,1', '0,3'],
+    });
+    renderer.render(state3, computeAreas(state3));
+    assert.ok(renderer.tileNodes.get('0,0').group.classList.contains('is-blocked'));
+    assert.equal(renderer.tileNodes.get('0,0').group.getAttribute('aria-label'), 'Hex 0,0, blocked');
+    const emblems = renderer.layers.blocked.children.filter((c) => c.attrs.class === 'blocked-emblem');
+    const links = renderer.layers.blocked.children.filter((c) => c.attrs.class === 'blocked-link');
+    assert.equal(emblems.length, 6);
+    assert.equal(links.length, 3); // 2 links for size-3 chain + 1 link for size-2 pair
   } finally {
     globalThis.document = origDocument;
   }

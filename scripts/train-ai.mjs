@@ -8,10 +8,13 @@ import {
   evalBoardValue,
   evalMLP,
   extractBoardFeatures,
+  FAST_BLOCKED,
   fastAutoFight,
   getFastBoard,
   NUM_BOARD_FEATURES,
+  placeRandomBlockedOnOwner,
 } from '../js/fast-sim.js';
+import { buildSnakeDraftOrder } from '../js/engine.js';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const WEIGHTS_PATH = join(__dirname, '..', 'js', 'ai-weights.js');
@@ -182,7 +185,7 @@ function voronoiPolicy(board, owner, player, rng) {
       let minO = 99;
       for (let s = 0; s < n; s++) {
         const o = owner[s];
-        if (o === 0) continue;
+        if (o === 0 || o === FAST_BLOCKED) continue;
         const d = dm[s * n + t];
         if (o === player) {
           if (d < minM) minM = d;
@@ -503,19 +506,20 @@ function generateRoundData(dataset, numGames, policies, rolloutsFinal, rolloutsM
     const preset = pickPreset(rng);
     const board = BOARDS[preset.id];
     const owner = new Uint8Array(board.n);
+    placeRandomBlockedOnOwner(board, owner, [3, 2, 1], rng);
 
     const p1Policy = policies[Math.floor(rng() * policies.length)];
     const p2Policy = policies[Math.floor(rng() * policies.length)];
 
-    // Occasional random opening stone for diversity
+    const draftOrder = buildSnakeDraftOrder([1, 2], preset.markers);
     let placed1 = 0;
     let placed2 = 0;
-    let turn = 1;
     const snapshots = [];
 
     const exploreProb = 0.08 + rng() * 0.14;
 
-    while (placed1 < preset.markers || placed2 < preset.markers) {
+    for (let draftIdx = 0; draftIdx < draftOrder.length; draftIdx++) {
+      const turn = draftOrder[draftIdx];
       let move;
       if (rng() < exploreProb) {
         move = randomPolicy(board, owner, turn, rng);
@@ -528,16 +532,13 @@ function generateRoundData(dataset, numGames, policies, rolloutsFinal, rolloutsM
       if (turn === 1) placed1++;
       else placed2++;
 
-      const totalPlaced = placed1 + placed2;
-      // Record one random mid-prep snapshot (either equal count or +1 stone)
-      if (totalPlaced >= 2 && totalPlaced < preset.markers * 2 && (totalPlaced === 4 || totalPlaced === 6 || (preset.id === 'standard' && totalPlaced === 7))) {
+      const totalPlaced = draftIdx + 1;
+      // Record one random mid-prep snapshot
+      if (totalPlaced >= 2 && totalPlaced < draftOrder.length && (totalPlaced === 4 || totalPlaced === 6 || (preset.id === 'standard' && totalPlaced === 7))) {
         if (rng() < 0.35) {
-          snapshots.push({ owner: owner.slice(), placed1, placed2, nextTurn: 3 - turn });
+          snapshots.push({ owner: owner.slice(), placed1, placed2, nextDraftIdx: draftIdx + 1 });
         }
       }
-
-      const other = 3 - turn;
-      if ((other === 1 ? placed1 : placed2) < preset.markers) turn = other;
     }
 
     // Label final board
@@ -549,7 +550,7 @@ function generateRoundData(dataset, numGames, policies, rolloutsFinal, rolloutsM
       addedBoards++;
     }
 
-    // Label at most 1 mid-prep snapshot per game using completion policy + auto-fight
+    // Label at most 1 mid-prep snapshot per game using completion policy + auto-expand
     if (snapshots.length > 0 && rolloutsMid > 0 && completionFn) {
       const snap = snapshots[Math.floor(rng() * snapshots.length)];
       const mHash = `m:${Array.from(snap.owner).join('')}`;
@@ -558,15 +559,13 @@ function generateRoundData(dataset, numGames, policies, rolloutsFinal, rolloutsM
         const simOwner = snap.owner.slice();
         let sp1 = snap.placed1;
         let sp2 = snap.placed2;
-        let st = snap.nextTurn;
-        while (sp1 < preset.markers || sp2 < preset.markers) {
+        for (let di = snap.nextDraftIdx; di < draftOrder.length; di++) {
+          const st = draftOrder[di];
           const remOpp = st === 1 ? preset.markers - sp2 : preset.markers - sp1;
           const m = completionFn(board, simOwner, st, rng, remOpp);
           simOwner[m] = st;
           if (st === 1) sp1++;
           else sp2++;
-          const other = 3 - st;
-          if ((other === 1 ? sp1 : sp2) < preset.markers) st = other;
         }
         const yMid = labelBoard(preset.id, simOwner, rolloutsMid, rng);
         addSymmetricSample(dataset, preset.id, snap.owner, yMid);
@@ -853,12 +852,14 @@ function runBenchmarkMatch(nameA, fnA, nameB, fnB, games, seed) {
 
   for (let g = 0; g < games; g++) {
     const owner = new Uint8Array(board.n);
+    placeRandomBlockedOnOwner(board, owner, [3, 2, 1], rng);
+    const draftOrder = buildSnakeDraftOrder([1, 2], preset.markers);
     const pA = g % 2 === 0 ? 1 : 2;
     let p1 = 0;
     let p2 = 0;
-    let turn = 1;
 
-    while (p1 < preset.markers || p2 < preset.markers) {
+    for (let di = 0; di < draftOrder.length; di++) {
+      const turn = draftOrder[di];
       const remOpp = turn === 1 ? preset.markers - p2 : preset.markers - p1;
       let move;
       if (turn === pA) {
@@ -872,8 +873,6 @@ function runBenchmarkMatch(nameA, fnA, nameB, fnB, games, seed) {
       owner[move] = turn;
       if (turn === 1) p1++;
       else p2++;
-      const other = 3 - turn;
-      if ((other === 1 ? p1 : p2) < preset.markers) turn = other;
     }
 
     const diff = fastAutoFight(board, owner, ((rng() * 0x7fffffff) | 0) || 1, scratch);
@@ -959,7 +958,7 @@ export const TRAINED_MLP = Object.freeze(${JSON.stringify(serialized)});
 export const TRAINING_META = Object.freeze(${JSON.stringify(
       {
         trainedAt: new Date().toISOString(),
-        rules: 'largest-first-expand-only-tile-plus-area',
+        rules: 'snake-draft-largest-first-expand-only-tile-plus-largest-area-obstacles-321',
         architecture: '22-32-16-1 MLP (ReLU, Sigmoid)',
         simulatedGames: totalGamesSimulated,
         uniquePositions: dataset.length / 2,

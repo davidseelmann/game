@@ -5863,6 +5863,59 @@ body,
   filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.55));
 }
 
+/* Tactile Unclaimable Obstacle Tiles (3-2-1 Clusters) & Legend Swatch */
+.hex-cell.is-blocked {
+  cursor: default;
+  pointer-events: none;
+}
+
+.hex-cell.is-blocked .hex-poly {
+  fill: url(#grad-blocked);
+  stroke: #0c1019;
+  stroke-width: 2;
+}
+
+.hex-cell-depth.is-blocked {
+  fill: #0f1420;
+}
+
+.blocked-link {
+  stroke-linecap: round;
+  pointer-events: none;
+}
+
+.blocked-emblem {
+  pointer-events: none;
+  filter: drop-shadow(0 1.5px 1px rgba(0, 0, 0, 0.45));
+}
+
+.blocked-facet-base {
+  fill: #242b3c;
+  stroke: #0d111a;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.blocked-facet-hi {
+  fill: #6c7a96;
+  opacity: 0.72;
+}
+
+.blocked-facet-lo {
+  fill: #151a26;
+  opacity: 0.78;
+}
+
+.legend-blocked {
+  width: 17px;
+  height: 18px;
+  flex-shrink: 0;
+  clip-path: polygon(50% 0%, 95% 25%, 95% 75%, 50% 100%, 5% 75%, 5% 25%);
+  background: linear-gradient(155deg, #6b7994 0%, #3a4459 48%, #1d2433 100%);
+  border: 1px solid #0e121c;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
 /* 8. Mobile Portrait Ergonomics: Larger Board & Visible Micro-Labels (<= 900px) */
 @media (max-width: 900px) {
   .app-shell {

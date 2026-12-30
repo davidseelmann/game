@@ -22,26 +22,26 @@
   <script type="importmap">
     {
       "imports": {
-        "./js/engine.js": "./js/engine.js?v=20261230-4",
-        "./js/ai.js": "./js/ai.js?v=20261230-4",
-        "./js/ai-weights.js": "./js/ai-weights.js?v=20261230-4",
-        "./js/fast-sim.js": "./js/fast-sim.js?v=20261230-4",
+        "./js/engine.js": "./js/engine.js?v=20261230-5",
+        "./js/ai.js": "./js/ai.js?v=20261230-5",
+        "./js/ai-weights.js": "./js/ai-weights.js?v=20261230-5",
+        "./js/fast-sim.js": "./js/fast-sim.js?v=20261230-5",
         "./js/elo.js": "./js/elo.js?v=20261228-2",
         "./js/hex.js": "./js/hex.js?v=20261228-2",
-        "./js/renderer.js": "./js/renderer.js?v=20261230-4",
+        "./js/renderer.js": "./js/renderer.js?v=20261230-5",
         "./js/juice.js": "./js/juice.js?v=20261229-4",
         "./js/config.js": "./js/config.js?v=20261229-4",
         "./js/wardrobe.js": "./js/wardrobe.js?v=20261230-1",
         "./js/vfx-engine.js": "./js/vfx-engine.js?v=20261229-4",
         "./js/audio.js": "./js/audio.js?v=20261229-4",
-        "./js/share.js": "./js/share.js?v=20261230-4",
+        "./js/share.js": "./js/share.js?v=20261230-5",
         "./js/achievements.js": "./js/achievements.js?v=20261228-2",
         "./js/prefs.js": "./js/prefs.js?v=20261228-2",
         "./js/speed.js": "./js/speed.js?v=20261229-5"
       }
     }
   </script>
-  <link rel="stylesheet" href="./styles.css?v=20261230-4" />
+  <link rel="stylesheet" href="./styles.css?v=20261230-5" />
 </head>
 <body>
   <!-- Rich Deep Twilight-Slate Tabletop Arena Atmosphere -->
@@ -203,7 +203,7 @@
         <div class="flank-stats-bar">
           <span class="stat-item"><strong id="hexes-p1" class="text-stroke">0</strong> <span id="hexes-label-p1">Tiles</span></span>
           <span class="stat-dot" aria-hidden="true">•</span>
-          <span class="stat-item"><strong id="areas-p1" class="text-stroke">0</strong> <span id="areas-label-p1">Areas</span></span>
+          <span class="stat-item"><strong id="areas-p1" class="text-stroke">0</strong> <span id="areas-label-p1">Max</span></span>
         </div>
 
         <div id="pips-p1" class="pip-row" aria-label="Player 1 markers placed"></div>
@@ -270,7 +270,7 @@
         <div class="flank-stats-bar">
           <span class="stat-item"><strong id="hexes-p2" class="text-stroke">0</strong> <span id="hexes-label-p2">Tiles</span></span>
           <span class="stat-dot" aria-hidden="true">•</span>
-          <span class="stat-item"><strong id="areas-p2" class="text-stroke">0</strong> <span id="areas-label-p2">Areas</span></span>
+          <span class="stat-item"><strong id="areas-p2" class="text-stroke">0</strong> <span id="areas-label-p2">Max</span></span>
         </div>
 
         <div id="pips-p2" class="pip-row" aria-label="Player 2 markers placed"></div>
@@ -312,7 +312,7 @@
         <div class="flank-stats-bar">
           <span class="stat-item"><strong id="hexes-p3" class="text-stroke">0</strong> <span id="hexes-label-p3">Tiles</span></span>
           <span class="stat-dot" aria-hidden="true">•</span>
-          <span class="stat-item"><strong id="areas-p3" class="text-stroke">0</strong> <span id="areas-label-p3">Areas</span></span>
+          <span class="stat-item"><strong id="areas-p3" class="text-stroke">0</strong> <span id="areas-label-p3">Max</span></span>
         </div>
 
         <div id="pips-p3" class="pip-row" aria-label="Player 3 markers placed"></div>
@@ -360,7 +360,7 @@
 
             <div id="fight-dock-status" class="dock-status-pill dock-fight-pill">
               <span id="fight-dock-eyebrow" class="rail-eyebrow rail-eyebrow-battle text-stroke">Expand</span>
-              <span id="fight-counter" class="rail-mono text-stroke">10 / 61</span>
+              <span id="fight-counter" class="rail-mono text-stroke">10 / 55</span>
             </div>
 
             <button id="btn-speed-cycle" class="btn-juicy btn-royal btn-speed-cycle" type="button" aria-label="Cycle playback speed" title="Playback speed (1x / 2x / 4x)">
@@ -464,8 +464,8 @@
                 </svg>
               </span>
               <div class="rule-card-copy">
-                <strong class="text-stroke">1. Prep — Place Stones</strong>
-                <p>Turn order is randomized (<em class="hl-gold">1ST / 2ND / 3RD</em> in gold). Take turns placing <em class="hl-gold">3, 5, or 7</em> stones (on 37 / 61 / 91-hex boards) on any empty tile. Touching friendly tiles immediately join into one <em class="hl-aqua">connected area</em>.</p>
+                <strong class="text-stroke">1. Prep — Snake Draft</strong>
+                <p>Turn order is randomized (<em class="hl-gold">1ST / 2ND / 3RD</em> in gold) using a <em class="hl-aqua">Snake Draft</em> (<em class="hl-gold">1-2-2-1…</em>). Place <em class="hl-gold">3, 5, or 7</em> stones around <em class="hl-gold">6 unclaimable tiles</em> (clusters of <em class="hl-aqua">3, 2, and 1</em>). Touching friendly tiles join into one area.</p>
               </div>
             </div>
 
@@ -482,7 +482,7 @@
                 <div class="rule-outcomes">
                   <div class="rule-outcome">
                     <span class="ro-tag ro-expand">Expand</span>
-                    <span>Claim an empty neighbor (touching friendly areas merge into one). Areas with no empty neighbors are skipped.</span>
+                    <span>Claim an empty neighbor (touching friendly areas merge into one). Obstacles cannot be claimed; hemmed-in areas are skipped.</span>
                   </div>
                 </div>
               </div>
@@ -498,8 +498,8 @@
                 </svg>
               </span>
               <div class="rule-card-copy">
-                <strong class="text-stroke">3. Size vs. Bonus Areas</strong>
-                <p><em class="hl-gold">Bigger areas</em> act first each round and race ahead into open space. <em class="hl-emerald">Separate areas</em> give more expansions per round and earn <em class="hl-gold">+1 pt each</em> when scoring!</p>
+                <strong class="text-stroke">3. Split vs. Merge</strong>
+                <p><em class="hl-emerald">Separate areas</em> expand faster early (1 claim per area each round). <em class="hl-gold">Merging</em> into one big connected empire lets it act first and maximizes your <em class="hl-gold">Largest Area</em> bonus!</p>
               </div>
             </div>
 
@@ -512,12 +512,12 @@
               </span>
               <div class="rule-card-copy">
                 <strong class="text-stroke">4. Scoring &amp; Ranked Elo</strong>
-                <p>When the board fills completely, earn <em class="hl-gold">1 pt per tile</em> + <em class="hl-emerald">1 pt per separate area</em>. Most points wins (ties draw). Ranked Elo scores against Easy (<em class="hl-gold">1800</em>), Medium (<em class="hl-gold">1900</em>), or Hard (<em class="hl-gold">2000</em>).</p>
+                <p>When all open tiles fill, earn <em class="hl-gold">1 pt per tile</em> + <em class="hl-emerald">1 bonus pt per tile in your largest area</em> (no other bonus). Most points wins (ties draw). Ranked Elo scores against Easy (<em class="hl-gold">1800</em>), Medium (<em class="hl-gold">1900</em>), or Hard (<em class="hl-gold">2000</em>).</p>
               </div>
             </div>
           </div>
 
-          <!-- Compact 2-Item Visual Legend -->
+          <!-- Compact 3-Item Visual Legend -->
           <div class="rules-legend" aria-label="Icon legend">
             <div class="legend-item">
               <span class="legend-pip" aria-hidden="true"></span>
@@ -526,6 +526,10 @@
             <div class="legend-item">
               <span class="legend-badge text-stroke" aria-hidden="true">12</span>
               <span>Area Size</span>
+            </div>
+            <div class="legend-item">
+              <span class="legend-blocked" aria-hidden="true"></span>
+              <span>Blocked</span>
             </div>
           </div>
         </div>
@@ -918,6 +922,6 @@
   <!-- Dedicated Particle & Flying Star Overlay (DOM fallback) -->
   <div id="fx-overlay" class="fx-overlay" aria-hidden="true"></div>
 
-  <script type="module" src="./js/main.js?v=20261230-4"></script>
+  <script type="module" src="./js/main.js?v=20261230-5"></script>
 </body>
 </html>

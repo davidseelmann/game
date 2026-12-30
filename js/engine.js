@@ -9,6 +9,9 @@ export const PRESETS = Object.freeze({
   large: Object.freeze({ id: 'large', label: 'Large (91)', radius: 5, markersPerPlayer: 7 }),
 });
 
+export const BLOCKED_CELL = -1;
+export const DEFAULT_BLOCKED_AREAS = Object.freeze([3, 2, 1]);
+
 function createPlayerMap(numPlayers, initial = 0) {
   const map = {};
   for (let p = 1; p <= numPlayers; p++) {
@@ -32,6 +35,133 @@ export function shuffleTurnOrder(numPlayers = 2, rng = Math.random) {
     order[j] = tmp;
   }
   return order;
+}
+
+/**
+ * Builds the full Prep snake-draft pick sequence across markersPerPlayer rounds.
+ * Even rounds run forward along turnOrder; odd rounds reverse.
+ */
+export function buildSnakeDraftOrder(turnOrder, markersPerPlayer) {
+  const seq = [];
+  const rounds = Math.max(0, markersPerPlayer | 0);
+  for (let r = 0; r < rounds; r++) {
+    if (r % 2 === 0) {
+      for (let i = 0; i < turnOrder.length; i++) seq.push(turnOrder[i]);
+    } else {
+      for (let i = turnOrder.length - 1; i >= 0; i--) seq.push(turnOrder[i]);
+    }
+  }
+  return seq;
+}
+
+function isRemainingConnected(coords, neighborMap, blockedSet) {
+  const totalOpen = coords.length - blockedSet.size;
+  if (totalOpen <= 1) return true;
+  let start = null;
+  for (let i = 0; i < coords.length; i++) {
+    if (!blockedSet.has(coords[i].key)) {
+      start = coords[i].key;
+      break;
+    }
+  }
+  if (!start) return true;
+  const visited = new Set([start]);
+  const queue = [start];
+  let qh = 0;
+  while (qh < queue.length) {
+    const u = queue[qh++];
+    const ns = neighborMap.get(u);
+    for (let i = 0; i < ns.length; i++) {
+      const v = ns[i];
+      if (!blockedSet.has(v) && !visited.has(v)) {
+        visited.add(v);
+        queue.push(v);
+      }
+    }
+  }
+  return visited.size === totalOpen;
+}
+
+/**
+ * Generates mutually non-adjacent connected clusters of unclaimable hex keys
+ * matching areaSizes (default: [3, 2, 1] = 6 blocked tiles) while ensuring
+ * all remaining claimable cells form a single connected region.
+ */
+export function generateBlockedKeys(
+  coords,
+  neighborMap,
+  areaSizes = DEFAULT_BLOCKED_AREAS,
+  rng = Math.random
+) {
+  if (!Array.isArray(areaSizes) || areaSizes.length === 0) return [];
+  const allKeys = coords.map((c) => c.key);
+  let fallback = null;
+
+  for (let attempt = 0; attempt < 200; attempt++) {
+    const blocked = new Set();
+    const forbidden = new Set();
+    let ok = true;
+
+    for (let s = 0; s < areaSizes.length; s++) {
+      const targetSize = areaSizes[s];
+      if (targetSize <= 0) continue;
+
+      const candidates = [];
+      for (let i = 0; i < allKeys.length; i++) {
+        if (!forbidden.has(allKeys[i])) candidates.push(allKeys[i]);
+      }
+      if (candidates.length === 0) {
+        ok = false;
+        break;
+      }
+
+      const seed = candidates[Math.floor(rng() * candidates.length)];
+      const cluster = [seed];
+      const clusterSet = new Set([seed]);
+
+      while (cluster.length < targetSize) {
+        const frontier = [];
+        const seen = new Set();
+        for (let i = 0; i < cluster.length; i++) {
+          const ns = neighborMap.get(cluster[i]);
+          for (let j = 0; j < ns.length; j++) {
+            const v = ns[j];
+            if (!clusterSet.has(v) && !forbidden.has(v) && !seen.has(v)) {
+              seen.add(v);
+              frontier.push(v);
+            }
+          }
+        }
+        if (frontier.length === 0) {
+          ok = false;
+          break;
+        }
+        const pick = frontier[Math.floor(rng() * frontier.length)];
+        cluster.push(pick);
+        clusterSet.add(pick);
+      }
+
+      if (!ok) break;
+
+      for (let i = 0; i < cluster.length; i++) {
+        const k = cluster[i];
+        blocked.add(k);
+        forbidden.add(k);
+        const ns = neighborMap.get(k);
+        for (let j = 0; j < ns.length; j++) {
+          forbidden.add(ns[j]);
+        }
+      }
+    }
+
+    if (!ok) continue;
+    if (!fallback) fallback = Array.from(blocked);
+    if (isRemainingConnected(coords, neighborMap, blocked)) {
+      return Array.from(blocked);
+    }
+  }
+
+  return fallback || [];
 }
 
 function isValidTurnOrder(turnOrder, numPlayers) {
@@ -67,11 +197,14 @@ export function createGame({
   numPlayers,
   turnOrder = null,
   randomizeOrder = false,
+  blockedKeys = null,
+  blockedAreaSizes = DEFAULT_BLOCKED_AREAS,
   rng = Math.random,
 } = {}) {
   const config = PRESETS[preset] || PRESETS.standard;
   const playerCount = numPlayers ?? (typeof mode === 'string' && mode.startsWith('ai-3p') ? 3 : 2);
   const resolvedOrder = resolveTurnOrder(playerCount, turnOrder, randomizeOrder, rng);
+  const draftOrder = buildSnakeDraftOrder(resolvedOrder, config.markersPerPlayer);
   const coords = generateBoard(config.radius);
   const coordMap = new Map();
   const validKeys = new Set();
@@ -88,6 +221,16 @@ export function createGame({
     neighborMap.set(c.key, getNeighbors(c.q, c.r, validKeys));
   }
 
+  const resolvedBlocked = Array.isArray(blockedKeys)
+    ? blockedKeys.filter((k) => validKeys.has(k))
+    : generateBlockedKeys(coords, neighborMap, blockedAreaSizes, rng);
+  const blockedKeysSet = new Set();
+  for (const k of resolvedBlocked) {
+    blockedKeysSet.add(k);
+    cells.set(k, BLOCKED_CELL);
+  }
+  const claimableCells = coords.length - blockedKeysSet.size;
+
   return {
     preset: config.id,
     radius: config.radius,
@@ -100,10 +243,15 @@ export function createGame({
     neighborMap,
     cells,
     seedKeys: new Set(),
+    blockedKeys: blockedKeysSet,
+    blockedCount: blockedKeysSet.size,
+    claimableCells,
     phase: 'prep', // 'prep' | 'fighting' | 'finished'
     turnOrder: resolvedOrder,
-    startingPlayer: resolvedOrder[0],
-    currentPlayer: resolvedOrder[0],
+    draftOrder,
+    draftIndex: 0,
+    startingPlayer: draftOrder[0] ?? resolvedOrder[0],
+    currentPlayer: draftOrder[0] ?? resolvedOrder[0],
     markersPlaced: createPlayerMap(playerCount, 0),
     scores: createPlayerMap(playerCount, 0),
     stats: {
@@ -156,6 +304,9 @@ export function placeMarker(state, key) {
   if (!state.validKeys.has(key)) {
     return { ok: false, reason: 'Invalid hex' };
   }
+  if (state.cells.get(key) === BLOCKED_CELL) {
+    return { ok: false, reason: 'Hex is unclaimable' };
+  }
   if (state.cells.get(key) !== null) {
     return { ok: false, reason: 'Hex already occupied' };
   }
@@ -165,9 +316,11 @@ export function placeMarker(state, key) {
   state.seedKeys.add(key);
   state.markersPlaced[player] += 1;
   state.filledCells += 1;
+  state.draftIndex = (state.draftIndex || 0) + 1;
   state.scores = computeScores(state);
 
-  if (state.filledCells >= state.totalCells) {
+  const claimable = state.claimableCells ?? state.totalCells;
+  if (state.filledCells >= claimable) {
     finalizeGame(state, 'filled');
     return {
       ok: true,
@@ -188,7 +341,7 @@ export function placeMarker(state, key) {
     }
   }
 
-  if (allFull) {
+  if (allFull || (Array.isArray(state.draftOrder) && state.draftIndex >= state.draftOrder.length)) {
     state.phase = 'fighting';
     return {
       ok: true,
@@ -199,16 +352,20 @@ export function placeMarker(state, key) {
     };
   }
 
-  const order = Array.isArray(state.turnOrder) && state.turnOrder.length === n
-    ? state.turnOrder
-    : Array.from({ length: n }, (_, i) => i + 1);
-  const currentIdx = order.indexOf(player);
-  const baseIdx = currentIdx >= 0 ? currentIdx : 0;
-  for (let offset = 1; offset <= n; offset++) {
-    const candidate = order[(baseIdx + offset) % n];
-    if (state.markersPlaced[candidate] < state.markersPerPlayer) {
-      state.currentPlayer = candidate;
-      break;
+  if (Array.isArray(state.draftOrder) && state.draftIndex < state.draftOrder.length) {
+    state.currentPlayer = state.draftOrder[state.draftIndex];
+  } else {
+    const order = Array.isArray(state.turnOrder) && state.turnOrder.length === n
+      ? state.turnOrder
+      : Array.from({ length: n }, (_, i) => i + 1);
+    const currentIdx = order.indexOf(player);
+    const baseIdx = currentIdx >= 0 ? currentIdx : 0;
+    for (let offset = 1; offset <= n; offset++) {
+      const candidate = order[(baseIdx + offset) % n];
+      if (state.markersPlaced[candidate] < state.markersPerPlayer) {
+        state.currentPlayer = candidate;
+        break;
+      }
     }
   }
 
@@ -233,7 +390,7 @@ export function computeAreas(state) {
   const countByPlayer = createPlayerMap(n, 0);
 
   for (const [startKey, owner] of state.cells.entries()) {
-    if (owner === null || cellToAreaId.has(startKey)) continue;
+    if (owner === null || owner < 1 || cellToAreaId.has(startKey)) continue;
 
     const id = areas.length;
     const queue = [startKey];
@@ -306,7 +463,7 @@ export function computeScores(state, areasInfo = computeAreas(state)) {
   const counts = countOwnedHexes(state);
   const scores = createPlayerMap(n, 0);
   for (let p = 1; p <= n; p++) {
-    scores[p] = (counts[p] || 0) + (areasInfo.countByPlayer[p] || 0);
+    scores[p] = (counts[p] || 0) + (areasInfo.largestByPlayer[p] || 0);
   }
   return scores;
 }
@@ -349,17 +506,18 @@ function collectLiveComponent(state, startKey, activePlayer) {
  * Executes one auto-expand activation tick using Largest-First Expansion-Only rules:
  * - At the start of each round, every connected area is snapshotted, ties shuffled
  *   uniformly with rng, and sorted descending by size so largest areas act first.
- * - Areas only expand into empty bordering tiles (no attacking, shading, or destruction).
- *   Areas with no empty bordering tiles are skipped cleanly.
- * - Scores track 1 pt per owned tile + 1 pt per connected area. Match ends when the
- *   board fills (or no area can expand); highest score wins (ties draw).
+ * - Areas only expand into empty bordering tiles (unclaimable obstacles and enemy
+ *   tiles are skipped). Areas with no empty bordering tiles are skipped cleanly.
+ * - Scores track 1 pt per owned tile + 1 bonus pt per tile in your largest area (no other bonus).
+ *   Match ends when all claimable tiles are filled (or no area can expand); highest score wins.
  */
 export function stepTick(state, rng = Math.random) {
   if (state.phase !== 'fighting') {
     return null;
   }
 
-  if (state.filledCells >= state.totalCells) {
+  const claimable = state.claimableCells ?? state.totalCells;
+  if (state.filledCells >= claimable) {
     finalizeGame(state, 'filled');
     return null;
   }
@@ -367,7 +525,7 @@ export function stepTick(state, rng = Math.random) {
   let roundsStartedWithNoExpand = 0;
   while (state.phase === 'fighting') {
     if (state.activationQueue.length === 0) {
-      if (state.filledCells >= state.totalCells) {
+      if (state.filledCells >= claimable) {
         finalizeGame(state, 'filled');
         return null;
       }
@@ -452,7 +610,7 @@ export function stepTick(state, rng = Math.random) {
     state.scores = computeScores(state);
 
     let finished = false;
-    if (state.filledCells >= state.totalCells) {
+    if (state.filledCells >= claimable) {
       finalizeGame(state, 'filled');
       finished = true;
     }
@@ -494,7 +652,7 @@ function finalizeGame(state, reason = 'filled') {
 }
 
 /**
- * Runs auto-expand until the board fills (or safety cap is reached).
+ * Runs auto-expand until all claimable tiles fill (or safety cap is reached).
  */
 export function runToCompletion(state, rng = Math.random, maxTicks = 50000) {
   let lastEvent = null;
@@ -514,6 +672,8 @@ export function runToCompletion(state, rng = Math.random, maxTicks = 50000) {
     rounds: state.round,
     stepsExecuted: steps,
     filledCells: state.filledCells,
+    claimableCells: state.claimableCells ?? state.totalCells,
+    blockedCount: state.blockedCount ?? 0,
     totalCells: state.totalCells,
     stats: {
       clashes: state.stats.clashes,

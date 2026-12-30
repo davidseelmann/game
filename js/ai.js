@@ -3,6 +3,7 @@ import {
   createFeatScratch,
   createSimScratch,
   evalBoardValue,
+  FAST_BLOCKED,
   fastAutoFight,
   fastAutoFightMulti,
   getFastBoard,
@@ -97,7 +98,7 @@ function chooseMultiPlayerAIMove(state, difficulty, rng, options = {}) {
   const projOwner = new Uint8Array(board.n);
   for (let i = 0; i < board.n; i++) {
     const o = owner[i];
-    projOwner[i] = o === me ? 1 : o !== 0 ? 2 : 0;
+    projOwner[i] = o === me ? 1 : o === FAST_BLOCKED ? FAST_BLOCKED : o !== 0 ? 2 : 0;
   }
 
   const ply1 = [];
@@ -125,7 +126,7 @@ function chooseMultiPlayerAIMove(state, difficulty, rng, options = {}) {
     return board.idxToKey[ply1[0].idx];
   }
 
-  const hasOpponentStone = owner.some((o) => o !== 0 && o !== me);
+  const hasOpponentStone = owner.some((o) => o !== 0 && o !== me && o !== FAST_BLOCKED);
   if (!hasOpponentStone) {
     return board.idxToKey[ply1[0].idx];
   }
@@ -335,6 +336,14 @@ export function chooseAIMove(state, difficulty = 'hard', rng = Math.random, opti
   }
 
   const topK = options.topK || (board.radius >= 5 ? 12 : 14);
+  const nextDraftPlayer =
+    Array.isArray(state.draftOrder) && (state.draftIndex ?? 0) + 1 < state.draftOrder.length
+      ? state.draftOrder[(state.draftIndex ?? 0) + 1]
+      : null;
+  const thirdDraftPlayer =
+    Array.isArray(state.draftOrder) && (state.draftIndex ?? 0) + 2 < state.draftOrder.length
+      ? state.draftOrder[(state.draftIndex ?? 0) + 2]
+      : null;
 
   // Case A: Final placement of Prep — run exact UCB1 fastAutoFight rollouts directly!
   if (markersLeftMe === 1 && markersLeftOpp === 0) {
@@ -349,36 +358,53 @@ export function chooseAIMove(state, difficulty = 'hard', rng = Math.random, opti
     return board.idxToKey[shortlist[winIdx].idx];
   }
 
-  // Case B: Earlier placements — 2-ply Minimax over top K candidates
+  // Case B: Earlier placements — 2-ply search over top K candidates.
+  // On a snake-draft back-to-back turn (nextDraftPlayer === me), maximize over our 2nd pick.
   const k = Math.min(topK, ply1.length);
   const ply2 = [];
+  const isDoubleTurn = nextDraftPlayer === me;
 
   for (let c = 0; c < k; c++) {
     const m = ply1[c].idx;
     owner[m] = me;
 
-    let oppBestVal = -Infinity;
-    let oppBestReply = -1;
-    for (let r = 0; r < board.n; r++) {
-      if (owner[r] !== 0) continue;
-      owner[r] = opp;
-      const vo = evalBoardValue(board, owner, opp, TRAINED_MLP, sharedFeatBuf, featScratch);
-      owner[r] = 0;
-      if (vo > oppBestVal) {
-        oppBestVal = vo;
-        oppBestReply = r;
+    let replyVal = isDoubleTurn ? -Infinity : Infinity;
+    let bestReply = -1;
+    if (isDoubleTurn) {
+      for (let r = 0; r < board.n; r++) {
+        if (owner[r] !== 0) continue;
+        owner[r] = me;
+        const vm = evalBoardValue(board, owner, me, TRAINED_MLP, sharedFeatBuf, featScratch);
+        owner[r] = 0;
+        if (vm > replyVal) {
+          replyVal = vm;
+          bestReply = r;
+        }
       }
+      owner[m] = 0;
+      ply2.push({ idx: m, reply: bestReply, v2: replyVal, score: replyVal });
+    } else {
+      let oppBestVal = -Infinity;
+      for (let r = 0; r < board.n; r++) {
+        if (owner[r] !== 0) continue;
+        owner[r] = opp;
+        const vo = evalBoardValue(board, owner, opp, TRAINED_MLP, sharedFeatBuf, featScratch);
+        owner[r] = 0;
+        if (vo > oppBestVal) {
+          oppBestVal = vo;
+          bestReply = r;
+        }
+      }
+      owner[m] = 0;
+      const myMinVal = 1 - oppBestVal;
+      ply2.push({ idx: m, reply: bestReply, v2: myMinVal, score: myMinVal });
     }
-
-    owner[m] = 0;
-    const myMinVal = 1 - oppBestVal;
-    ply2.push({ idx: m, reply: oppBestReply, v2: myMinVal, score: myMinVal });
   }
 
   ply2.sort((a, b) => b.score - a.score);
 
   // Penultimate move (1 left for me, 1 left for opp): confirm top 5 (m, r*) pairs via exact rollouts
-  if (markersLeftMe === 1 && markersLeftOpp === 1 && ply2.length > 1) {
+  if (!isDoubleTurn && markersLeftMe === 1 && markersLeftOpp === 1 && ply2.length > 1) {
     const topN = Math.min(5, ply2.length);
     const boards = [];
     for (let i = 0; i < topN; i++) {
@@ -401,28 +427,42 @@ export function chooseAIMove(state, difficulty = 'hard', rng = Math.random, opti
   }
 
   // Deeper lookahead: 3rd-ply follow-up for top 5 candidates within time budget
-  if (markersLeftMe >= 2 && options.usePly3 !== false) {
+  if (thirdDraftPlayer !== null && options.usePly3 !== false) {
     const top3Count = Math.min(5, ply2.length);
     for (let i = 0; i < top3Count; i++) {
       if (nowMs() - start >= timeBudgetMs && i >= 2) break;
       const cand = ply2[i];
       if (cand.reply === -1) continue;
       owner[cand.idx] = me;
-      owner[cand.reply] = opp;
+      owner[cand.reply] = isDoubleTurn ? me : opp;
 
-      let bestFollow = -Infinity;
-      for (let m2 = 0; m2 < board.n; m2++) {
-        if (owner[m2] !== 0) continue;
-        owner[m2] = me;
-        const v3 = evalBoardValue(board, owner, me, TRAINED_MLP, sharedFeatBuf, featScratch);
-        owner[m2] = 0;
-        if (v3 > bestFollow) bestFollow = v3;
+      let v3 = null;
+      if (thirdDraftPlayer === me) {
+        let bestFollow = -Infinity;
+        for (let m2 = 0; m2 < board.n; m2++) {
+          if (owner[m2] !== 0) continue;
+          owner[m2] = me;
+          const val = evalBoardValue(board, owner, me, TRAINED_MLP, sharedFeatBuf, featScratch);
+          owner[m2] = 0;
+          if (val > bestFollow) bestFollow = val;
+        }
+        if (bestFollow > -Infinity) v3 = bestFollow;
+      } else {
+        let bestOppFollow = -Infinity;
+        for (let m2 = 0; m2 < board.n; m2++) {
+          if (owner[m2] !== 0) continue;
+          owner[m2] = opp;
+          const val = evalBoardValue(board, owner, opp, TRAINED_MLP, sharedFeatBuf, featScratch);
+          owner[m2] = 0;
+          if (val > bestOppFollow) bestOppFollow = val;
+        }
+        if (bestOppFollow > -Infinity) v3 = 1 - bestOppFollow;
       }
 
       owner[cand.reply] = 0;
       owner[cand.idx] = 0;
-      if (bestFollow > -Infinity) {
-        cand.score = 0.45 * cand.v2 + 0.55 * bestFollow;
+      if (v3 !== null) {
+        cand.score = 0.45 * cand.v2 + 0.55 * v3;
       }
     }
     ply2.sort((a, b) => b.score - a.score);

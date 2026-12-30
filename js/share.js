@@ -287,13 +287,19 @@ export function renderMatchShareCanvas(canvas, {
   ctx.fill();
 
   const teamPal = (owner) => (owner === 1 ? th.p1 : owner === 2 ? th.p2 : th.p3);
+  const blockedPal = {
+    depth: '#0F1420',
+    grad: ['#515E78', '#30394D', '#1C2230'],
+    stroke: '#0C1019',
+  };
 
   // Tile depths
   for (const [key, owner] of state.cells.entries()) {
     const pos = posMap.get(key);
     if (!pos) continue;
     drawHexPath(ctx, pos.x, pos.y + tileDepth, drawSize, false);
-    ctx.fillStyle = owner ? teamPal(owner).depth : th.emptyDepth;
+    if (owner === -1) ctx.fillStyle = blockedPal.depth;
+    else ctx.fillStyle = owner ? teamPal(owner).depth : th.emptyDepth;
     ctx.fill();
   }
 
@@ -302,7 +308,7 @@ export function renderMatchShareCanvas(canvas, {
     const pos = posMap.get(key);
     if (!pos) continue;
     drawHexPath(ctx, pos.x, pos.y, drawSize, false);
-    const cols = owner ? teamPal(owner).grad : th.emptyTile;
+    const cols = owner === -1 ? blockedPal.grad : (owner ? teamPal(owner).grad : th.emptyTile);
     const g = ctx.createLinearGradient(pos.x, pos.y - drawSize, pos.x, pos.y + drawSize);
     g.addColorStop(0, cols[0]);
     g.addColorStop(0.52, cols[1]);
@@ -310,19 +316,19 @@ export function renderMatchShareCanvas(canvas, {
     ctx.fillStyle = g;
     ctx.fill();
     ctx.lineWidth = 2.4;
-    ctx.strokeStyle = owner ? teamPal(owner).stroke : th.emptyStroke;
+    ctx.strokeStyle = owner === -1 ? blockedPal.stroke : (owner ? teamPal(owner).stroke : th.emptyStroke);
     ctx.stroke();
   }
 
-  // Seamless links between same-owner neighbors
+  // Seamless links between same-owner neighbors (and adjacent blocked rock clusters)
   const drawnPairs = new Set();
   ctx.lineCap = 'round';
   for (const [key, owner] of state.cells.entries()) {
-    if (!owner) continue;
+    if (owner === null) continue;
     const pA = posMap.get(key);
     const neighbors = state.neighborMap.get(key) || [];
-    ctx.strokeStyle = teamPal(owner).grad[1];
-    ctx.lineWidth = drawSize * 0.96;
+    ctx.strokeStyle = owner === -1 ? blockedPal.grad[1] : teamPal(owner).grad[1];
+    ctx.lineWidth = owner === -1 ? drawSize * 0.88 : drawSize * 0.96;
     for (const nk of neighbors) {
       if (state.cells.get(nk) !== owner) continue;
       const id = key < nk ? `${key}|${nk}` : `${nk}|${key}`;
@@ -336,10 +342,34 @@ export function renderMatchShareCanvas(canvas, {
     }
   }
 
-  // Inner hex outlines + gloss
+  // Inner hex outlines + gloss (and rock facet emblem on blocked tiles)
   for (const [key, owner] of state.cells.entries()) {
-    if (!owner) continue;
+    if (owner === null) continue;
     const pos = posMap.get(key);
+    if (owner === -1) {
+      const r = drawSize * 0.48;
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y - r);
+      ctx.lineTo(pos.x + r * 0.86, pos.y - r * 0.2);
+      ctx.lineTo(pos.x + r * 0.55, pos.y + r * 0.78);
+      ctx.lineTo(pos.x - r * 0.65, pos.y + r * 0.72);
+      ctx.lineTo(pos.x - r * 0.88, pos.y - r * 0.15);
+      ctx.closePath();
+      ctx.fillStyle = '#242B3C';
+      ctx.fill();
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = '#0D111A';
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(pos.x, pos.y - r);
+      ctx.lineTo(pos.x + r * 0.86, pos.y - r * 0.2);
+      ctx.lineTo(pos.x, pos.y + r * 0.08);
+      ctx.lineTo(pos.x - r * 0.88, pos.y - r * 0.15);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(130, 148, 180, 0.45)';
+      ctx.fill();
+      continue;
+    }
     drawHexPath(ctx, pos.x, pos.y, baseHexSize * 0.96, false);
     ctx.lineWidth = 1.4;
     ctx.strokeStyle = 'rgba(255,255,255,0.14)';

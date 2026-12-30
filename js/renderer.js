@@ -58,6 +58,7 @@ export class BoardRenderer {
       grid: el('g', { id: 'layer-grid' }),
       links: el('g', { id: 'layer-links' }),
       innerGrid: el('g', { id: 'layer-inner-grid' }),
+      blocked: el('g', { id: 'layer-blocked' }),
       stones: el('g', { id: 'layer-stones' }),
       hint: el('g', { id: 'layer-hint' }),
       labels: el('g', { id: 'layer-labels' }),
@@ -70,6 +71,7 @@ export class BoardRenderer {
       this.layers.grid,
       this.layers.links,
       this.layers.innerGrid,
+      this.layers.blocked,
       this.layers.stones,
       this.layers.hint,
       this.layers.labels,
@@ -154,6 +156,14 @@ export class BoardRenderer {
         ['0%', '#E2FFD4'],
         ['52%', '#6BFF57'],
         ['100%', '#128F2C'],
+      ])
+    );
+
+    defs.appendChild(
+      mkGrad('grad-blocked', '0%', '0%', '100%', '100%', [
+        ['0%', '#566480'],
+        ['50%', '#323B50'],
+        ['100%', '#1C2230'],
       ])
     );
 
@@ -339,6 +349,7 @@ export class BoardRenderer {
     this.layers.grid.innerHTML = '';
     this.layers.links.innerHTML = '';
     this.layers.innerGrid.innerHTML = '';
+    this.layers.blocked.innerHTML = '';
     this.layers.stones.innerHTML = '';
     this.layers.hint.innerHTML = '';
     this.layers.labels.innerHTML = '';
@@ -552,42 +563,108 @@ export class BoardRenderer {
       const node = this.tileNodes.get(key);
       if (!node) continue;
 
+      const isBlocked = owner === -1;
       const isLegal = interactive && state.phase === 'prep' && owner === null && isLegalPlacement(state, key);
 
       node.group.classList.toggle('is-p1', owner === 1);
       node.group.classList.toggle('is-p2', owner === 2);
       node.group.classList.toggle('is-p3', owner === 3);
+      node.group.classList.toggle('is-blocked', isBlocked);
       node.group.classList.toggle('is-legal', isLegal);
 
       node.depthPoly.classList.toggle('is-p1', owner === 1);
       node.depthPoly.classList.toggle('is-p2', owner === 2);
       node.depthPoly.classList.toggle('is-p3', owner === 3);
+      node.depthPoly.classList.toggle('is-blocked', isBlocked);
 
       node.preview.setAttribute('fill', previewColor);
       node.group.setAttribute(
         'aria-label',
-        owner === 1
-          ? `Hex ${key}, Player 1`
-          : owner === 2
-            ? `Hex ${key}, Player 2`
-            : owner === 3
-              ? `Hex ${key}, Player 3`
-              : `Hex ${key}, empty`
+        isBlocked
+          ? `Hex ${key}, blocked`
+          : owner === 1
+            ? `Hex ${key}, Player 1`
+            : owner === 2
+              ? `Hex ${key}, Player 2`
+              : owner === 3
+                ? `Hex ${key}, Player 3`
+                : `Hex ${key}, empty`
       );
     }
 
-    // Seamless raised merged territories
+    // Seamless raised merged territories (plus clustered dark-stone obstacles)
     this.layers.links.innerHTML = '';
     this.layers.innerGrid.innerHTML = '';
+    this.layers.blocked.innerHTML = '';
     const linkWidth = this.drawSize * 1.05;
     const innerGridSize = this.hexSize * 0.99;
     const drawnPairs = new Set();
     const drawnTriples = new Set();
+    const drawnBlockedPairs = new Set();
+    const rockR = this.drawSize * 0.48;
 
     for (const [key, owner] of state.cells.entries()) {
       if (owner === null) continue;
       const pA = this.positions.get(key);
       const neighbors = state.neighborMap.get(key);
+
+      if (owner === -1) {
+        // Connect adjacent blocked hexes so 3- and 2-tile rock clusters read as solid ridges
+        for (let i = 0; i < neighbors.length; i++) {
+          const nKey = neighbors[i];
+          if (state.cells.get(nKey) !== -1) continue;
+          const pairId = key < nKey ? `${key}|${nKey}` : `${nKey}|${key}`;
+          if (drawnBlockedPairs.has(pairId)) continue;
+          drawnBlockedPairs.add(pairId);
+          const pB = this.positions.get(nKey);
+          this.layers.blocked.appendChild(
+            el('line', {
+              class: 'blocked-link',
+              x1: pA.x.toFixed(2),
+              y1: pA.y.toFixed(2),
+              x2: pB.x.toFixed(2),
+              y2: pB.y.toFixed(2),
+              stroke: 'url(#grad-blocked)',
+              'stroke-width': (this.drawSize * 0.96).toFixed(2),
+            })
+          );
+        }
+
+        // Tactile chiseled rock facet emblem
+        const rg = el('g', {
+          class: 'blocked-emblem',
+          'data-key': key,
+          transform: `translate(${pA.x.toFixed(2)}, ${pA.y.toFixed(2)})`,
+        });
+        const basePts = [
+          `0,${(-rockR).toFixed(1)}`,
+          `${(rockR * 0.86).toFixed(1)},${(-rockR * 0.18).toFixed(1)}`,
+          `${(rockR * 0.56).toFixed(1)},${(rockR * 0.78).toFixed(1)}`,
+          `${(-rockR * 0.64).toFixed(1)},${(rockR * 0.74).toFixed(1)}`,
+          `${(-rockR * 0.88).toFixed(1)},${(-rockR * 0.14).toFixed(1)}`,
+        ].join(' ');
+        const hiPts = [
+          `0,${(-rockR * 0.94).toFixed(1)}`,
+          `${(rockR * 0.82).toFixed(1)},${(-rockR * 0.16).toFixed(1)}`,
+          `0,${(rockR * 0.08).toFixed(1)}`,
+          `${(-rockR * 0.84).toFixed(1)},${(-rockR * 0.12).toFixed(1)}`,
+        ].join(' ');
+        const loPts = [
+          `0,${(rockR * 0.08).toFixed(1)}`,
+          `${(rockR * 0.82).toFixed(1)},${(-rockR * 0.16).toFixed(1)}`,
+          `${(rockR * 0.54).toFixed(1)},${(rockR * 0.74).toFixed(1)}`,
+          `${(-rockR * 0.14).toFixed(1)},${(rockR * 0.74).toFixed(1)}`,
+        ].join(' ');
+        rg.append(
+          el('polygon', { class: 'blocked-facet-base', points: basePts }),
+          el('polygon', { class: 'blocked-facet-hi', points: hiPts }),
+          el('polygon', { class: 'blocked-facet-lo', points: loPts })
+        );
+        this.layers.blocked.appendChild(rg);
+        continue;
+      }
+
+      if (owner < 1) continue;
       const fillUrl = `url(#grad-p${owner})`;
 
       // Subtle low-opacity inner hex outline so individual tiles remain countable

@@ -138,7 +138,7 @@ test('deterministic mulberry32 replay produces identical scores, stats, and winn
   const fightSeed = 424242;
 
   const playOnce = () => {
-    const state = createGame({ preset: 'small', mode: 'ai-random' });
+    const state = createGame({ preset: 'small', mode: 'ai-random', blockedKeys: [] });
     for (const key of placements) {
       assert.equal(placeMarker(state, key).ok, true);
     }

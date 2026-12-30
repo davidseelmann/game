@@ -55,6 +55,127 @@ export function getFastBoard(radius) {
   return cached;
 }
 
+export const FAST_BLOCKED = 4;
+
+/**
+ * Writes mutually non-adjacent connected obstacle clusters (default [3, 2, 1])
+ * as FAST_BLOCKED into `owner` while keeping all open cells connected.
+ */
+export function placeRandomBlockedOnOwner(board, owner, areaSizes = [3, 2, 1], rng = Math.random) {
+  const n = board.n;
+  const adj = board.adj;
+  const forbidden = new Uint8Array(n);
+  const visited = new Uint8Array(n);
+  const queue = new Int16Array(n);
+  const cluster = new Int16Array(n);
+  const inCluster = new Uint8Array(n);
+  const frontier = new Int16Array(n);
+  const fSeen = new Uint8Array(n);
+  const candidates = new Int16Array(n);
+  const tempBlocked = new Uint8Array(n);
+  let fallback = null;
+
+  for (let attempt = 0; attempt < 200; attempt++) {
+    forbidden.fill(0);
+    tempBlocked.fill(0);
+    let ok = true;
+    let totalBlocked = 0;
+
+    for (let s = 0; s < areaSizes.length; s++) {
+      const target = areaSizes[s];
+      if (target <= 0) continue;
+
+      let cLen = 0;
+      for (let i = 0; i < n; i++) {
+        if (forbidden[i] === 0 && owner[i] === 0) candidates[cLen++] = i;
+      }
+      if (cLen === 0) {
+        ok = false;
+        break;
+      }
+
+      const seed = candidates[Math.floor(rng() * cLen)];
+      inCluster.fill(0);
+      let clLen = 0;
+      cluster[clLen++] = seed;
+      inCluster[seed] = 1;
+
+      while (clLen < target) {
+        fSeen.fill(0);
+        let fLen = 0;
+        for (let i = 0; i < clLen; i++) {
+          const ns = adj[cluster[i]];
+          for (let j = 0; j < ns.length; j++) {
+            const v = ns[j];
+            if (inCluster[v] === 0 && forbidden[v] === 0 && owner[v] === 0 && fSeen[v] === 0) {
+              fSeen[v] = 1;
+              frontier[fLen++] = v;
+            }
+          }
+        }
+        if (fLen === 0) {
+          ok = false;
+          break;
+        }
+        const pick = frontier[Math.floor(rng() * fLen)];
+        cluster[clLen++] = pick;
+        inCluster[pick] = 1;
+      }
+
+      if (!ok) break;
+      for (let i = 0; i < clLen; i++) {
+        const u = cluster[i];
+        tempBlocked[u] = 1;
+        totalBlocked++;
+        forbidden[u] = 1;
+        const ns = adj[u];
+        for (let j = 0; j < ns.length; j++) forbidden[ns[j]] = 1;
+      }
+    }
+
+    if (!ok) continue;
+    if (!fallback) fallback = tempBlocked.slice();
+
+    // Check remaining open cells are 1 connected component
+    const totalOpen = n - totalBlocked;
+    let start = -1;
+    for (let i = 0; i < n; i++) {
+      if (tempBlocked[i] === 0) {
+        start = i;
+        break;
+      }
+    }
+    if (start === -1 || totalOpen <= 1) {
+      for (let i = 0; i < n; i++) if (tempBlocked[i]) owner[i] = FAST_BLOCKED;
+      return;
+    }
+    visited.fill(0);
+    let qh = 0;
+    let qt = 0;
+    visited[start] = 1;
+    queue[qt++] = start;
+    while (qh < qt) {
+      const u = queue[qh++];
+      const ns = adj[u];
+      for (let j = 0; j < ns.length; j++) {
+        const v = ns[j];
+        if (tempBlocked[v] === 0 && visited[v] === 0) {
+          visited[v] = 1;
+          queue[qt++] = v;
+        }
+      }
+    }
+    if (qt === totalOpen) {
+      for (let i = 0; i < n; i++) if (tempBlocked[i]) owner[i] = FAST_BLOCKED;
+      return;
+    }
+  }
+
+  if (fallback) {
+    for (let i = 0; i < n; i++) if (fallback[i]) owner[i] = FAST_BLOCKED;
+  }
+}
+
 /**
  * Converts a HexClash engine state's cells Map to a flat Uint8Array owner buffer.
  */
@@ -62,7 +183,8 @@ export function stateToOwnerArray(state, board = getFastBoard(state.radius)) {
   const owner = new Uint8Array(board.n);
   for (let i = 0; i < board.n; i++) {
     const val = state.cells.get(board.idxToKey[i]);
-    if (val >= 1 && val <= 3) owner[i] = val;
+    if (val === -1) owner[i] = FAST_BLOCKED;
+    else if (val >= 1 && val <= 3) owner[i] = val;
   }
   return owner;
 }
@@ -147,7 +269,7 @@ export function fastAutoFightMulti(
     let pos = 0;
     for (let i = 0; i < n; i++) {
       const p = owner[i];
-      if (p === 0 || bfsStamp[i] === visStamp) continue;
+      if (p === 0 || p === FAST_BLOCKED || bfsStamp[i] === visStamp) continue;
       const c = numComps++;
       const start = pos;
       let qh = 0;
@@ -259,8 +381,9 @@ export function fastAutoFightMulti(
     if (!expanded) break;
   }
 
-  // Final score: 1 pt per owned tile + 1 pt per connected area
+  // Final score: 1 pt per owned tile + 1 bonus pt per tile in largest area (no other bonus)
   const scores = new Int32Array(numPlayers + 1);
+  const maxArea = new Int32Array(numPlayers + 1);
   if (scratch.stamp >= 0x7ffffff0) {
     borderStamp.fill(0);
     bfsStamp.fill(0);
@@ -270,14 +393,13 @@ export function fastAutoFightMulti(
   for (let i = 0; i < n; i++) {
     const p = owner[i];
     if (p === 0 || p > numPlayers || bfsStamp[i] === scoreStamp) continue;
-    scores[p]++; // +1 pt for this connected area
     let qh = 0;
     let qt = 0;
     bfsStamp[i] = scoreStamp;
     bfsQueue[qt++] = i;
     while (qh < qt) {
       const u = bfsQueue[qh++];
-      scores[p]++; // +1 pt for each tile in the area
+      scores[p]++; // +1 pt for each tile
       const ns = adj[u];
       for (let j = 0; j < ns.length; j++) {
         const v = ns[j];
@@ -287,6 +409,10 @@ export function fastAutoFightMulti(
         }
       }
     }
+    if (qt > maxArea[p]) maxArea[p] = qt;
+  }
+  for (let p = 1; p <= numPlayers; p++) {
+    scores[p] += maxArea[p];
   }
 
   return scores;
@@ -433,7 +559,7 @@ export function extractBoardFeatures(board, owner, me, outBuf, scratch) {
   // Pass 1: single-cell stats, connected components, liberties, and distance-1 frontier
   for (let i = 0; i < n; i++) {
     const o = owner[i];
-    if (o === 0) continue;
+    if (o === 0 || o === FAST_BLOCKED) continue;
 
     const dCenter = distFromCenter[i];
     const d = deg[i];
@@ -597,6 +723,10 @@ export function extractBoardFeatures(board, owner, me, outBuf, scratch) {
   let myVoronoi = 0;
   let oppVoronoi = 0;
   for (let i = 0; i < n; i++) {
+    if (owner[i] === FAST_BLOCKED) {
+      vorOwner[i] = 0;
+      continue;
+    }
     const dm = minDistMe[i];
     const do_ = minDistOpp[i];
     if (dm < do_) {
@@ -696,7 +826,7 @@ export function extractBoardFeatures(board, owner, me, outBuf, scratch) {
       for (let j = 0; j < uns.length; j++) {
         const v = uns[j];
         const ov = owner[v];
-        if (ov !== o && libStamp[v] !== bStamp) {
+        if (ov !== o && ov !== FAST_BLOCKED && libStamp[v] !== bStamp) {
           libStamp[v] = bStamp;
           borderCount++;
           if (ov === 0) {

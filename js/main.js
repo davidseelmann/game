@@ -629,7 +629,7 @@ function evaluatePrepSnapshot() {
     const ns = state.neighborMap.get(key) || [];
     if (ns.some((nk) => {
       const o = state.cells.get(nk);
-      return o !== null && o !== 1;
+      return o >= 1 && o !== 1;
     })) {
       oppAdjacentCount += 1;
     }
@@ -1302,6 +1302,7 @@ function startReplay() {
     mode: rec.mode,
     numPlayers: rec.numPlayers,
     turnOrder: rec.turnOrder,
+    blockedKeys: Array.isArray(rec.blockedKeys) ? rec.blockedKeys : [],
   });
 
   for (const p of rec.seedPlacements) {
@@ -1323,12 +1324,13 @@ function recordMatchCompletionIfNeeded() {
   }
   matchRecorded = true;
 
-  // Snapshot exact replay recording including starting turn order
+  // Snapshot exact replay recording including starting turn order & obstacles
   lastMatchRecording = {
     preset: state.preset,
     mode: state.mode,
     numPlayers: state.numPlayers || 2,
     turnOrder: Array.isArray(state.turnOrder) ? state.turnOrder.slice() : null,
+    blockedKeys: Array.from(state.blockedKeys || []),
     seedPlacements: currentSeedPlacements.slice(),
     fightSeed: currentFightSeed,
   };
@@ -1414,7 +1416,7 @@ function recordPlacementAchievement(key, player) {
   const ns = state.neighborMap.get(key) || [];
   const adjacentToOpp = ns.some((nk) => {
     const o = state.cells.get(nk);
-    return o !== null && o !== 1;
+    return o >= 1 && o !== 1;
   });
   handleAchievementEvent('place_marker', {
     isCenter: coord.q === 0 && coord.r === 0,
@@ -1670,27 +1672,27 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
 
   const t1 = ownedCounts[1] || 0;
   const t2 = ownedCounts[2] || 0;
-  const a1 = areasInfo.countByPlayer[1] || 0;
-  const a2 = areasInfo.countByPlayer[2] || 0;
+  const m1 = areasInfo.largestByPlayer[1] || 0;
+  const m2 = areasInfo.largestByPlayer[2] || 0;
   dom.hexesP1.textContent = String(t1);
   dom.hexesP2.textContent = String(t2);
-  dom.areasP1.textContent = String(a1);
-  dom.areasP2.textContent = String(a2);
+  dom.areasP1.textContent = String(m1);
+  dom.areasP2.textContent = String(m2);
   if (dom.hexesLabelP1) dom.hexesLabelP1.textContent = t1 === 1 ? 'Tile' : 'Tiles';
   if (dom.hexesLabelP2) dom.hexesLabelP2.textContent = t2 === 1 ? 'Tile' : 'Tiles';
-  if (dom.areasLabelP1) dom.areasLabelP1.textContent = a1 === 1 ? 'Area' : 'Areas';
-  if (dom.areasLabelP2) dom.areasLabelP2.textContent = a2 === 1 ? 'Area' : 'Areas';
+  if (dom.areasLabelP1) dom.areasLabelP1.textContent = 'Max';
+  if (dom.areasLabelP2) dom.areasLabelP2.textContent = 'Max';
 
   renderPips(dom.pipsP1, state.markersPlaced[1], state.markersPerPlayer);
   renderPips(dom.pipsP2, state.markersPlaced[2], state.markersPerPlayer);
 
   if (is3P) {
     const t3 = ownedCounts[3] || 0;
-    const a3 = areasInfo.countByPlayer[3] || 0;
+    const m3 = areasInfo.largestByPlayer[3] || 0;
     if (dom.hexesP3) dom.hexesP3.textContent = String(t3);
-    if (dom.areasP3) dom.areasP3.textContent = String(a3);
+    if (dom.areasP3) dom.areasP3.textContent = String(m3);
     if (dom.hexesLabelP3) dom.hexesLabelP3.textContent = t3 === 1 ? 'Tile' : 'Tiles';
-    if (dom.areasLabelP3) dom.areasLabelP3.textContent = a3 === 1 ? 'Area' : 'Areas';
+    if (dom.areasLabelP3) dom.areasLabelP3.textContent = 'Max';
     renderPips(dom.pipsP3, state.markersPlaced[3] || 0, state.markersPerPlayer);
   }
 
@@ -1853,16 +1855,25 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
     dom.flankP3.classList.toggle('is-inactive', (isPrep && !p3Active) || (isFinished && state.winner !== 0 && !p3Win));
   }
 
+  const draftOrder = Array.isArray(state.draftOrder) ? state.draftOrder : null;
+  const draftIdx = state.draftIndex || 0;
+  const isDoubleFirst = isPrep && draftOrder && draftOrder[draftIdx] === draftOrder[draftIdx + 1];
+  const isDoubleSecond = isPrep && draftOrder && draftIdx > 0 && draftOrder[draftIdx] === draftOrder[draftIdx - 1];
+  const humanTurnLabel = isDoubleFirst ? 'YOUR TURN! ×2' : isDoubleSecond ? '2ND PICK!' : 'YOUR TURN!';
+  const p1LocalLabel = isDoubleFirst ? 'P1 TURN! ×2' : isDoubleSecond ? 'P1 2ND PICK!' : 'P1 TURN!';
+  const p2LocalLabel = isDoubleFirst ? 'P2 TURN! ×2' : isDoubleSecond ? 'P2 2ND PICK!' : 'P2 TURN!';
+  const botTurnLabel = isDoubleFirst ? 'THINKING ×2' : isDoubleSecond ? '2ND PICK...' : 'THINKING...';
+
   if (dom.turnRibbonP1) {
-    dom.turnRibbonP1.textContent = (ranked1v1 || is3P) ? 'YOUR TURN!' : 'P1 TURN!';
+    dom.turnRibbonP1.textContent = (ranked1v1 || is3P) ? humanTurnLabel : p1LocalLabel;
     dom.turnRibbonP1.hidden = !p1Active;
   }
   if (dom.turnRibbonP2) {
-    dom.turnRibbonP2.textContent = (ranked1v1 || is3P) ? 'THINKING...' : 'P2 TURN!';
+    dom.turnRibbonP2.textContent = (ranked1v1 || is3P) ? botTurnLabel : p2LocalLabel;
     dom.turnRibbonP2.hidden = !p2Active;
   }
   if (dom.turnRibbonP3) {
-    dom.turnRibbonP3.textContent = 'THINKING...';
+    dom.turnRibbonP3.textContent = botTurnLabel;
     dom.turnRibbonP3.hidden = !p3Active;
   }
 
@@ -1966,7 +1977,7 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
     dom.phaseDetail.textContent = `${totalPlaced} / ${totalToPlace}`;
     dom.progressFill.style.width = `${Math.round((totalPlaced / totalToPlace) * 100)}%`;
   } else if (isFighting) {
-    dom.fightCounter.textContent = `${state.filledCells} / ${state.totalCells}`;
+    dom.fightCounter.textContent = `${state.filledCells} / ${state.claimableCells || state.totalCells}`;
     dom.playPauseSvg.innerHTML = isPaused ? ICON_PLAY : ICON_PAUSE;
     dom.playPauseLabel.textContent = isPaused ? 'Resume' : 'Pause';
     dom.btnPlayPause.classList.toggle('btn-emerald', isPaused);
