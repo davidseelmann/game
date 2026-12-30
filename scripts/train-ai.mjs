@@ -959,7 +959,7 @@ export const TRAINED_MLP = Object.freeze(${JSON.stringify(serialized)});
 export const TRAINING_META = Object.freeze(${JSON.stringify(
       {
         trainedAt: new Date().toISOString(),
-        rules: 'per-area-border-attacker-only',
+        rules: 'largest-first-persistent-shade-round-limit',
         architecture: '22-32-16-1 MLP (ReLU, Sigmoid)',
         simulatedGames: totalGamesSimulated,
         uniquePositions: dataset.length / 2,

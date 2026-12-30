@@ -1549,28 +1549,38 @@ function runTickStep() {
     if (!ev) break;
     speedController.recordEvent(ev);
     events.push(ev);
-    if (ev.type === 'expand' || ev.finished || state.phase === 'finished') {
+    if (ev.type === 'expand' || ev.destroyed || ev.finished || state.phase === 'finished') {
       break;
     }
   }
 
   if (events.length === 0) {
-    syncUI();
+    if (state.phase === 'finished') {
+      clearTimers();
+      isPaused = false;
+      syncUI();
+      triggerVictoryCelebration();
+    } else {
+      syncUI();
+    }
     return;
   }
 
-  const gainedByPlayer = { 1: 0, 2: 0, 3: 0 };
-  const lastClashByWinner = { 1: null, 2: null, 3: null };
   const bigScorePlayers = new Set();
   const numPlayers = state.numPlayers || 2;
+  const now = performance.now();
+  const floaterMinGap = profile.fxPace === 'slow' ? 0 : profile.fxPace === 'fast' ? 110 : 45;
 
   for (const ev of events) {
     if (ev.type === 'expand') {
       if (ev.player === 1) {
         audio.playExpand(comboAudioStep++);
       }
+      const wrap = getScoreWrapEl(ev.player);
+      if (wrap) bounceElement(wrap, 'is-scoring', 260);
       if (ev.merged) {
         audio.playMerge();
+        bigScorePlayers.add(ev.player);
         vfx.triggerHitstop(JUICE_CONFIG.hitstop.mergeMs);
         const mergePt = renderer.getHexClientPoint(ev.toKey);
         if (mergePt) {
@@ -1578,72 +1588,38 @@ function runTickStep() {
           vfx.spawnPopup(mergePt.x, mergePt.y - 8, 'MERGE!', { color: '#FFF275', size: 13, duration: 0.62, vy: -42, tag: 'merge' });
         }
       }
-    } else if (ev.type === 'clash' && ev.pointWinner >= 1 && ev.pointWinner <= numPlayers) {
-      const w = ev.pointWinner;
-      gainedByPlayer[w] = (gainedByPlayer[w] || 0) + 1;
-      lastClashByWinner[w] = ev;
-      scoringStreak[w] = (scoringStreak[w] || 0) + 1;
-      for (let p = 1; p <= numPlayers; p++) {
-        if (p !== w) scoringStreak[p] = 0;
-      }
-    } else if (ev.type === 'clash' && !ev.pointWinner && ev.player === 1 && profile.fxPace === 'slow') {
-      audio.playGentleBonk();
-    }
-  }
-
-  const now = performance.now();
-  const floaterMinGap = profile.fxPace === 'slow' ? 0 : profile.fxPace === 'fast' ? 110 : 45;
-  const orbMinGap = profile.fxPace === 'slow' ? 0 : profile.fxPace === 'fast' ? 220 : 85;
-  const orbDuration = profile.fxPace === 'slow' ? 310 : profile.fxPace === 'fast' ? 210 : 260;
-
-  for (let p = 1; p <= numPlayers; p++) {
-    const gain = gainedByPlayer[p] || 0;
-    if (gain <= 0) continue;
-    const isBig = gain >= 3 || (scoringStreak[p] || 0) >= 3;
-    if (isBig) bigScorePlayers.add(p);
-
-    if (p === 1 || isBig) {
-      audio.playClashWin(comboAudioStep++);
-      if (isBig) {
-        vfx.triggerHitstop(JUICE_CONFIG.hitstop.bigClashMs);
-        if (p === 1) mascotAnimator.setMood('happy', 650, '.mascot-p1');
-      } else {
+    } else if (ev.type === 'clash' && ev.destroyed) {
+      if (ev.player === 1 || ev.defender === 1) {
+        audio.playClashWin(comboAudioStep++);
         vfx.triggerHitstop(JUICE_CONFIG.hitstop.clashMs);
+        if (ev.player === 1) mascotAnimator.setMood('happy', 550, '.mascot-p1');
       }
-    }
-
-    const wrap = getScoreWrapEl(p);
-    if (wrap) bounceElement(wrap, 'is-scoring', 300);
-
-    if (now - (lastFloaterTimeByPlayer[p] || 0) >= floaterMinGap) {
-      lastFloaterTimeByPlayer[p] = now;
-      spawnScoreDeltaFloater(getScoreFloatersEl(p), gain, { player: p, big: isBig });
-    }
-
-    if (animationsEnabled && lastClashByWinner[p] && now - (lastOrbTimeByPlayer[p] || 0) >= orbMinGap) {
-      const clashEv = lastClashByWinner[p];
-      const pA = renderer.getHexClientPoint(clashEv.fromKey);
-      const pB = renderer.getHexClientPoint(clashEv.toKey);
-      const targetEl = getScoreEl(p);
-      if (pA && pB && targetEl) {
-        lastOrbTimeByPlayer[p] = now;
-        const midX = (pA.x + pB.x) / 2;
-        const midY = (pA.y + pB.y) / 2;
-        spawnScoreOrb(
-          midX,
-          midY,
-          targetEl,
-          {
-            color: (PLAYER_COLORS[p] || PLAYER_COLORS[1]).clash,
-            amount: gain,
-            duration: orbDuration,
+      if (ev.defender >= 1 && ev.defender <= numPlayers) {
+        const defWrap = getScoreWrapEl(ev.defender);
+        if (defWrap) bounceElement(defWrap, 'is-scoring', 280);
+        if (now - (lastFloaterTimeByPlayer[ev.defender] || 0) >= floaterMinGap) {
+          lastFloaterTimeByPlayer[ev.defender] = now;
+          const fl = getScoreFloatersEl(ev.defender);
+          if (fl) {
+            const node = document.createElement('span');
+            node.className = `score-delta-float is-p${ev.defender}`;
+            node.textContent = '-1';
+            fl.appendChild(node);
+            setTimeout(() => node.remove(), 700);
           }
-        );
-        if (isBig) {
-          vfx.spawnRing(midX, midY, { color: (PLAYER_COLORS[p] || PLAYER_COLORS[1]).clash, maxR: 58, lineWidth: 5, duration: 0.34 });
-          vfx.spawnBurst(midX, midY, { color: (PLAYER_COLORS[p] || PLAYER_COLORS[1]).spark, count: 10, spread: 165, speedLines: true });
         }
       }
+      if (animationsEnabled) {
+        renderer.playDestroyFX(ev.toKey, ev.defender);
+        const destroyPt = renderer.getHexClientPoint(ev.toKey);
+        if (destroyPt) {
+          const defColor = (PLAYER_COLORS[ev.defender] || PLAYER_COLORS[1]).spark;
+          vfx.spawnDustPuff(destroyPt.x, destroyPt.y);
+          vfx.spawnBurst(destroyPt.x, destroyPt.y, { color: defColor, count: 10, spread: 145 });
+        }
+      }
+    } else if (ev.type === 'clash' && ev.shaded && (ev.player === 1 || ev.defender === 1) && profile.fxPace !== 'fast') {
+      audio.playGentleBonk();
     }
   }
 
@@ -1748,16 +1724,16 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
   animateScoreTo(dom.scoreP2, 2, state.scores[2], { big: Boolean(bigScorePlayers?.has(2)) });
   if (is3P) animateScoreTo(dom.scoreP3, 3, state.scores[3] || 0, { big: Boolean(bigScorePlayers?.has(3)) });
 
-  const h1 = ownedCounts[1];
-  const h2 = ownedCounts[2];
+  const m1 = areasInfo.largestByPlayer[1] || 0;
+  const m2 = areasInfo.largestByPlayer[2] || 0;
   const a1 = areasInfo.countByPlayer[1];
   const a2 = areasInfo.countByPlayer[2];
-  dom.hexesP1.textContent = String(h1);
-  dom.hexesP2.textContent = String(h2);
+  dom.hexesP1.textContent = String(m1);
+  dom.hexesP2.textContent = String(m2);
   dom.areasP1.textContent = String(a1);
   dom.areasP2.textContent = String(a2);
-  if (dom.hexesLabelP1) dom.hexesLabelP1.textContent = h1 === 1 ? 'Tile' : 'Tiles';
-  if (dom.hexesLabelP2) dom.hexesLabelP2.textContent = h2 === 1 ? 'Tile' : 'Tiles';
+  if (dom.hexesLabelP1) dom.hexesLabelP1.textContent = 'Max';
+  if (dom.hexesLabelP2) dom.hexesLabelP2.textContent = 'Max';
   if (dom.areasLabelP1) dom.areasLabelP1.textContent = a1 === 1 ? 'Area' : 'Areas';
   if (dom.areasLabelP2) dom.areasLabelP2.textContent = a2 === 1 ? 'Area' : 'Areas';
 
@@ -1765,11 +1741,11 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
   renderPips(dom.pipsP2, state.markersPlaced[2], state.markersPerPlayer);
 
   if (is3P) {
-    const h3 = ownedCounts[3] || 0;
+    const m3 = areasInfo.largestByPlayer[3] || 0;
     const a3 = areasInfo.countByPlayer[3] || 0;
-    if (dom.hexesP3) dom.hexesP3.textContent = String(h3);
+    if (dom.hexesP3) dom.hexesP3.textContent = String(m3);
     if (dom.areasP3) dom.areasP3.textContent = String(a3);
-    if (dom.hexesLabelP3) dom.hexesLabelP3.textContent = h3 === 1 ? 'Tile' : 'Tiles';
+    if (dom.hexesLabelP3) dom.hexesLabelP3.textContent = 'Max';
     if (dom.areasLabelP3) dom.areasLabelP3.textContent = a3 === 1 ? 'Area' : 'Areas';
     renderPips(dom.pipsP3, state.markersPlaced[3] || 0, state.markersPerPlayer);
   }
@@ -1864,7 +1840,7 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
     if (caption) {
       caption.classList.remove('is-lead', 'is-behind', 'is-tied');
       if (isPrep || totalScore === 0 || uniqueLeader === null) {
-        caption.textContent = 'PTS';
+        caption.textContent = 'TILES';
       } else if (uniqueLeader === p) {
         caption.textContent = `+${leadGap}`;
         caption.classList.add('is-lead');
@@ -2017,7 +1993,7 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
 
   if (dom.fightDockStatus) dom.fightDockStatus.hidden = !isFighting;
   if (dom.fightDockEyebrow) {
-    dom.fightDockEyebrow.textContent = isReplayMode ? 'Replay' : 'Clash';
+    dom.fightDockEyebrow.textContent = isReplayMode ? 'Replay' : 'Round';
     dom.fightDockEyebrow.classList.toggle('rail-eyebrow-replay', isReplayMode);
     dom.fightDockEyebrow.classList.toggle('rail-eyebrow-battle', !isReplayMode);
   }
@@ -2046,7 +2022,7 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
     dom.phaseDetail.textContent = `${totalPlaced} / ${totalToPlace}`;
     dom.progressFill.style.width = `${Math.round((totalPlaced / totalToPlace) * 100)}%`;
   } else if (isFighting) {
-    dom.fightCounter.textContent = `${state.filledCells} / ${state.totalCells}`;
+    dom.fightCounter.textContent = `${state.round} / ${state.maxRounds || 40}`;
     dom.playPauseSvg.innerHTML = isPaused ? ICON_PLAY : ICON_PAUSE;
     dom.playPauseLabel.textContent = isPaused ? 'Resume' : 'Pause';
     dom.btnPlayPause.classList.toggle('btn-emerald', isPaused);
@@ -2069,14 +2045,17 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
       dom.verdictTitle.textContent = 'DRAW!';
     }
     if (dom.verdictSubtitle) {
+      const byElim = state.winReason === 'elimination';
       if (state.winner === 0) {
         dom.verdictSubtitle.textContent = hasEloWrap ? 'Even match' : `Even match · ${state.totalCells} Hex`;
       } else if (!isLocal2P && state.winner >= 2) {
-        dom.verdictSubtitle.textContent = `${names[state.winner]} won`;
+        dom.verdictSubtitle.textContent = byElim ? `${names[state.winner]} eliminated you` : `${names[state.winner]} won`;
       } else if (isLocal2P) {
-        dom.verdictSubtitle.textContent = `Local 2P · ${state.totalCells} Hex`;
+        dom.verdictSubtitle.textContent = byElim ? `Elimination · ${state.totalCells} Hex` : `Local 2P · ${state.totalCells} Hex`;
       } else {
-        dom.verdictSubtitle.textContent = `Defeated ${names[2]}${is3P ? ' & ' + names[3] : ''}`;
+        dom.verdictSubtitle.textContent = byElim
+          ? `Eliminated ${names[2]}${is3P ? ' & ' + names[3] : ''}!`
+          : `Defeated ${names[2]}${is3P ? ' & ' + names[3] : ''}`;
       }
     }
     if (dom.verdictScores) {
@@ -2106,10 +2085,7 @@ function syncUI({ bounceAreaKeys = null, bigScorePlayers = null } = {}) {
         dom.verdictScores.appendChild(chip);
       }
     }
-    const tiesStr = is3P
-      ? `${state.stats.tieWins[1]}/${state.stats.tieWins[2]}/${state.stats.tieWins[3]}`
-      : `${state.stats.tieWins[1]}/${state.stats.tieWins[2]}`;
-    dom.verdictMeta.textContent = `${state.stats.clashes} Clashes • ${state.round} Rounds • ${tiesStr} Ties`;
+    dom.verdictMeta.textContent = `${state.stats.clashes} Attacks • ${state.stats.destroys || 0} Lost • ${state.round} Rounds`;
   }
 
   const interactive = isPrep && !isAIThinking && !isComputerPlayer(state.currentPlayer);

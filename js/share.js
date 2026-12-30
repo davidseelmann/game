@@ -486,15 +486,12 @@ export function renderMatchShareCanvas(canvas, {
   }
 
   // 7. Footer call-to-action bar
-  const tiesStr = n === 3
-    ? `${state.stats.tieWins[1]}/${state.stats.tieWins[2]}/${state.stats.tieWins[3]}`
-    : `${state.stats.tieWins[1]}/${state.stats.tieWins[2]}`;
   ctx.font = `800 24px ${fontBody}`;
   ctx.fillStyle = 'rgba(255, 245, 210, 0.9)';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(
-    `${state.stats.clashes} Clashes  •  ${state.round} Rounds  •  ${tiesStr} Ties`,
+    `${state.stats.clashes} Attacks  •  ${state.stats.destroys || 0} Lost  •  ${state.round} Rounds`,
     W / 2,
     1244
   );

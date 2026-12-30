@@ -22,26 +22,26 @@
   <script type="importmap">
     {
       "imports": {
-        "./js/engine.js": "./js/engine.js?v=20261229-5",
-        "./js/ai.js": "./js/ai.js?v=20261229-5",
-        "./js/ai-weights.js": "./js/ai-weights.js?v=20261229-5",
-        "./js/fast-sim.js": "./js/fast-sim.js?v=20261229-5",
+        "./js/engine.js": "./js/engine.js?v=20261230-3",
+        "./js/ai.js": "./js/ai.js?v=20261230-3",
+        "./js/ai-weights.js": "./js/ai-weights.js?v=20261230-3",
+        "./js/fast-sim.js": "./js/fast-sim.js?v=20261230-3",
         "./js/elo.js": "./js/elo.js?v=20261228-2",
         "./js/hex.js": "./js/hex.js?v=20261228-2",
-        "./js/renderer.js": "./js/renderer.js?v=20261230-1",
+        "./js/renderer.js": "./js/renderer.js?v=20261230-3",
         "./js/juice.js": "./js/juice.js?v=20261229-4",
         "./js/config.js": "./js/config.js?v=20261229-4",
         "./js/wardrobe.js": "./js/wardrobe.js?v=20261230-1",
         "./js/vfx-engine.js": "./js/vfx-engine.js?v=20261229-4",
         "./js/audio.js": "./js/audio.js?v=20261229-4",
-        "./js/share.js": "./js/share.js?v=20261230-1",
+        "./js/share.js": "./js/share.js?v=20261230-3",
         "./js/achievements.js": "./js/achievements.js?v=20261228-2",
         "./js/prefs.js": "./js/prefs.js?v=20261228-2",
         "./js/speed.js": "./js/speed.js?v=20261229-5"
       }
     }
   </script>
-  <link rel="stylesheet" href="./styles.css?v=20261230-2" />
+  <link rel="stylesheet" href="./styles.css?v=20261230-3" />
 </head>
 <body>
   <!-- Rich Deep Twilight-Slate Tabletop Arena Atmosphere -->
@@ -196,14 +196,14 @@
 
           <div id="score-wrap-p1" class="flank-score-wrap">
             <div id="score-p1" class="flank-score text-stroke-lg">0</div>
-            <span id="score-caption-p1" class="score-caption">PTS</span>
+            <span id="score-caption-p1" class="score-caption">TILES</span>
           </div>
         </div>
 
         <div class="flank-stats-bar">
-          <span class="stat-item"><strong id="hexes-p1" class="text-stroke">0</strong> <span id="hexes-label-p1">Tiles</span></span>
-          <span class="stat-dot" aria-hidden="true">•</span>
           <span class="stat-item"><strong id="areas-p1" class="text-stroke">0</strong> <span id="areas-label-p1">Areas</span></span>
+          <span class="stat-dot" aria-hidden="true">•</span>
+          <span class="stat-item"><strong id="hexes-p1" class="text-stroke">0</strong> <span id="hexes-label-p1">Max</span></span>
         </div>
 
         <div id="pips-p1" class="pip-row" aria-label="Player 1 markers placed"></div>
@@ -263,14 +263,14 @@
 
           <div id="score-wrap-p2" class="flank-score-wrap">
             <div id="score-p2" class="flank-score text-stroke-lg">0</div>
-            <span id="score-caption-p2" class="score-caption">PTS</span>
+            <span id="score-caption-p2" class="score-caption">TILES</span>
           </div>
         </div>
 
         <div class="flank-stats-bar">
-          <span class="stat-item"><strong id="hexes-p2" class="text-stroke">0</strong> <span id="hexes-label-p2">Tiles</span></span>
-          <span class="stat-dot" aria-hidden="true">•</span>
           <span class="stat-item"><strong id="areas-p2" class="text-stroke">0</strong> <span id="areas-label-p2">Areas</span></span>
+          <span class="stat-dot" aria-hidden="true">•</span>
+          <span class="stat-item"><strong id="hexes-p2" class="text-stroke">0</strong> <span id="hexes-label-p2">Max</span></span>
         </div>
 
         <div id="pips-p2" class="pip-row" aria-label="Player 2 markers placed"></div>
@@ -305,14 +305,14 @@
 
           <div id="score-wrap-p3" class="flank-score-wrap">
             <div id="score-p3" class="flank-score text-stroke-lg">0</div>
-            <span id="score-caption-p3" class="score-caption">PTS</span>
+            <span id="score-caption-p3" class="score-caption">TILES</span>
           </div>
         </div>
 
         <div class="flank-stats-bar">
-          <span class="stat-item"><strong id="hexes-p3" class="text-stroke">0</strong> <span id="hexes-label-p3">Tiles</span></span>
-          <span class="stat-dot" aria-hidden="true">•</span>
           <span class="stat-item"><strong id="areas-p3" class="text-stroke">0</strong> <span id="areas-label-p3">Areas</span></span>
+          <span class="stat-dot" aria-hidden="true">•</span>
+          <span class="stat-item"><strong id="hexes-p3" class="text-stroke">0</strong> <span id="hexes-label-p3">Max</span></span>
         </div>
 
         <div id="pips-p3" class="pip-row" aria-label="Player 3 markers placed"></div>
@@ -359,8 +359,8 @@
             </button>
 
             <div id="fight-dock-status" class="dock-status-pill dock-fight-pill">
-              <span id="fight-dock-eyebrow" class="rail-eyebrow rail-eyebrow-battle text-stroke">Clash</span>
-              <span id="fight-counter" class="rail-mono text-stroke">10 / 61</span>
+              <span id="fight-dock-eyebrow" class="rail-eyebrow rail-eyebrow-battle text-stroke">Round</span>
+              <span id="fight-counter" class="rail-mono text-stroke">0 / 40</span>
             </div>
 
             <button id="btn-speed-cycle" class="btn-juicy btn-royal btn-speed-cycle" type="button" aria-label="Cycle playback speed" title="Playback speed (1x / 2x / 4x)">
@@ -477,16 +477,16 @@
                 </svg>
               </span>
               <div class="rule-card-copy">
-                <strong class="text-stroke">2. Auto-Clash — 1 Action Per Area</strong>
-                <p>Once Prep ends, rounds run automatically. Every round, each separate area gets <em class="hl-aqua">1 random-order action</em>: it targets a random <em class="hl-gold">bordering tile</em> (empty or enemy — no duds).</p>
+                <strong class="text-stroke">2. Auto-Clash — Largest Areas First</strong>
+                <p>Once Prep ends, rounds run automatically. Every round, each separate area gets <em class="hl-aqua">1 action</em> from <em class="hl-gold">largest to smallest</em> (ties shuffled), targeting a random <em class="hl-gold">bordering tile</em> (empty or enemy).</p>
                 <div class="rule-outcomes">
                   <div class="rule-outcome">
                     <span class="ro-tag ro-expand">Empty</span>
-                    <span>Claim tile &amp; grow (touching friendly areas merge).</span>
+                    <span>Claim tile &amp; grow (fresh &amp; unshaded; touching friendly areas merge).</span>
                   </div>
                   <div class="rule-outcome">
                     <span class="ro-tag ro-clash">Enemy</span>
-                    <span>Clash! Attacker scores <em class="hl-emerald">+1 pt</em> if its area is larger or tied; unsuccessful attacks score <em class="hl-gold">0 pts</em> (tiles never flip).</span>
+                    <span>1st attack <em class="hl-gold">shades</em> that tile (persists until destroyed). 2nd attack by <em class="hl-aqua">any attacker of any size</em> clears it back to empty!</span>
                   </div>
                 </div>
               </div>
@@ -502,8 +502,8 @@
                 </svg>
               </span>
               <div class="rule-card-copy">
-                <strong class="text-stroke">3. Split vs. Merge Strategy</strong>
-                <p><em class="hl-emerald">More separate areas</em> = more actions per round to grab empty space. <em class="hl-gold">One bigger area</em> = wins its attacks and blocks smaller enemies from scoring. Time your merges!</p>
+                <strong class="text-stroke">3. Speed vs. Actions</strong>
+                <p><em class="hl-gold">Bigger areas</em> always act first each round and race ahead on expansion. <em class="hl-emerald">More separate areas</em> give more total attacks per round to shade and crack open enemy tiles!</p>
               </div>
             </div>
 
@@ -516,7 +516,7 @@
               </span>
               <div class="rule-card-copy">
                 <strong class="text-stroke">4. Win &amp; Ranked Elo</strong>
-                <p>Battle ends the instant the <em class="hl-gold">board fills</em> — <em class="hl-emerald">most points wins</em> (ties draw). Each 100 pts = 1 chess game (K=20) plus a <em class="hl-emerald">+100 pt</em> win bonus vs Easy (<em class="hl-gold">1800</em>), Medium (<em class="hl-gold">1900</em>), or Hard (<em class="hl-gold">2000</em>). Separate Elo per board size &amp; player count (3P scores pairwise vs both Computers).</p>
+                <p>No clash points — your score is your <em class="hl-gold">owned tiles</em>. Win instantly by <em class="hl-emerald">eliminating all opponents</em> or filling the board, or hold the <em class="hl-emerald">most tiles</em> after <em class="hl-gold">30 / 40 / 50 rounds</em> (Small / Standard / Large; ties draw). Ranked Elo scores against Easy (<em class="hl-gold">1800</em>), Medium (<em class="hl-gold">1900</em>), or Hard (<em class="hl-gold">2000</em>).</p>
               </div>
             </div>
           </div>
@@ -532,12 +532,8 @@
               <span>Area Size</span>
             </div>
             <div class="legend-item">
-              <span class="legend-clash" aria-hidden="true">
-                <svg viewBox="0 0 20 20" width="14" height="14" fill="none">
-                  <path d="M5 15L14.5 5.5M12.5 4.8L15.2 4.8L15.2 7.5M15 15L5.5 5.5M7.5 4.8L4.8 4.8L4.8 7.5" stroke="#FFF275" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>
-              </span>
-              <span>Clash (+1)</span>
+              <span class="legend-shaded" aria-hidden="true"></span>
+              <span>Shaded (1 Hit)</span>
             </div>
           </div>
         </div>
@@ -792,7 +788,7 @@
 
       <div id="verdict-scores" class="verdict-scores-row"></div>
 
-      <div id="verdict-meta" class="verdict-substrip">0 Clashes • 0 Rounds • 0/0 Ties</div>
+      <div id="verdict-meta" class="verdict-substrip">0 Attacks • 0 Lost • 0 Rounds</div>
 
       <div class="verdict-modal-actions">
         <button id="btn-verdict-replay" class="btn-juicy btn-royal btn-verdict-side" type="button" aria-label="Watch match replay">
@@ -930,6 +926,6 @@
   <!-- Dedicated Particle & Flying Star Overlay (DOM fallback) -->
   <div id="fx-overlay" class="fx-overlay" aria-hidden="true"></div>
 
-  <script type="module" src="./js/main.js?v=20261230-1"></script>
+  <script type="module" src="./js/main.js?v=20261230-3"></script>
 </body>
 </html>

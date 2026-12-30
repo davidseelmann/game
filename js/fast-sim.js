@@ -73,14 +73,12 @@ export function stateToOwnerArray(state, board = getFastBoard(state.radius)) {
 export function createSimScratch(n) {
   return {
     owner: new Uint8Array(n),
-    parent: new Int16Array(n),
-    size: new Int16Array(n),
-    head: new Int16Array(n),
-    next: new Int16Array(n),
-    count: new Int16Array(n),
-    roots: new Int16Array(n),
+    shaded: new Uint8Array(n),
     members: new Uint8Array(n),
-    rootStart: new Int16Array(n),
+    compStart: new Int16Array(n),
+    compLen: new Int16Array(n),
+    compOwner: new Uint8Array(n),
+    compOrder: new Int16Array(n),
     border: new Uint8Array(n),
     borderStamp: new Int32Array(n),
     bfsQueue: new Int16Array(n),
@@ -89,27 +87,41 @@ export function createSimScratch(n) {
   };
 }
 
+export function getMaxRoundsForRadius(radius) {
+  if (radius <= 3) return 30;
+  if (radius === 4) return 40;
+  return 50;
+}
+
 /**
- * Rule-faithful, allocation-free Per-Area Activation auto-fight simulator using Union-Find.
- * Each round, every connected area snapshots its tiles and gets 1 expansion/clash attempt
- * targeting a uniformly random unique outer border cell (no duds).
- * Unsuccessful attacks award 0 points to the opponent.
- * Matches engine.js stepTick / runToCompletion exactly.
- * Returns score1 - score2 (positive = P1 wins, negative = P2 wins, 0 = draw).
+ * Rule-faithful, allocation-free Largest-First Per-Area Activation auto-fight simulator.
+ * - Each round, all connected areas are discovered via BFS, shuffled with Fisher-Yates,
+ *   and stable-sorted descending by size so largest areas act first.
+ * - Expanding into an empty tile claims it unshaded and increments that player's tile count.
+ * - Attacking an enemy tile shades it on 1st hit (persisting indefinitely across rounds),
+ *   and destroys it back to empty/available on 2nd hit regardless of attacker or size.
+ * - No clash points; match ends immediately on elimination (<= 1 player with tiles),
+ *   when the board fills, or at maxRounds (most tiles wins, ties draw).
+ * Returns scores array indexed by player id.
  */
-export function fastAutoFight(board, initialOwner, seed, scratch = createSimScratch(board.n)) {
+export function fastAutoFightMulti(
+  board,
+  initialOwner,
+  numPlayers,
+  seed,
+  scratch = createSimScratch(board.n),
+  maxRounds = getMaxRoundsForRadius(board.radius)
+) {
   const n = board.n;
   const adj = board.adj;
   const {
     owner,
-    parent,
-    size,
-    head,
-    next,
-    count,
-    roots,
+    shaded,
     members,
-    rootStart,
+    compStart,
+    compLen,
+    compOwner,
+    compOrder,
     border,
     borderStamp,
     bfsQueue,
@@ -117,43 +129,21 @@ export function fastAutoFight(board, initialOwner, seed, scratch = createSimScra
   } = scratch;
 
   owner.set(initialOwner);
+  shaded.fill(0);
+
+  const scores = new Int32Array(numPlayers + 1);
   let filled = 0;
-
-  for (let i = 0; i < n; i++) {
-    parent[i] = i;
-    size[i] = 1;
-    if (owner[i] !== 0) filled++;
-  }
-
-  const find = (x) => {
-    while (parent[x] !== x) {
-      parent[x] = parent[parent[x]];
-      x = parent[x];
-    }
-    return x;
-  };
-
-  const union = (a, b) => {
-    let ra = find(a);
-    let rb = find(b);
-    if (ra === rb) return;
-    if (size[ra] < size[rb]) {
-      const tmp = ra;
-      ra = rb;
-      rb = tmp;
-    }
-    parent[rb] = ra;
-    size[ra] += size[rb];
-  };
-
   for (let i = 0; i < n; i++) {
     const o = owner[i];
-    if (o === 0) continue;
-    const ns = adj[i];
-    for (let j = 0; j < ns.length; j++) {
-      const v = ns[j];
-      if (v > i && owner[v] === o) union(i, v);
+    if (o !== 0) {
+      filled++;
+      if (o <= numPlayers) scores[o]++;
     }
+  }
+
+  let alive = 0;
+  for (let p = 1; p <= numPlayers; p++) {
+    if (scores[p] > 0) alive++;
   }
 
   let s = (seed | 0) || 0x9e3779b9;
@@ -164,61 +154,86 @@ export function fastAutoFight(board, initialOwner, seed, scratch = createSimScra
     return s >>> 0;
   };
 
-  let score1 = 0;
-  let score2 = 0;
-
-  while (filled < n) {
-    head.fill(-1);
-    let numRoots = 0;
-
-    for (let i = 0; i < n; i++) {
-      if (owner[i] === 0) continue;
-      const r = find(i);
-      if (head[r] === -1) {
-        roots[numRoots++] = r;
-        count[r] = 0;
-      }
-      next[i] = head[r];
-      head[r] = i;
-      count[r]++;
+  for (let round = 0; round < maxRounds && filled < n && alive > 1; round++) {
+    if (scratch.stamp >= 0x7ffffff0) {
+      borderStamp.fill(0);
+      bfsStamp.fill(0);
+      scratch.stamp = 0;
     }
 
-    if (numRoots === 0) break;
-
+    // Discover connected components via O(N) BFS snapshot
+    const visStamp = ++scratch.stamp;
+    let numComps = 0;
     let pos = 0;
-    for (let k = 0; k < numRoots; k++) {
-      const r = roots[k];
-      rootStart[r] = pos;
-      for (let u = head[r]; u !== -1; u = next[u]) {
+    for (let i = 0; i < n; i++) {
+      const p = owner[i];
+      if (p === 0 || bfsStamp[i] === visStamp) continue;
+      const c = numComps++;
+      const start = pos;
+      let qh = 0;
+      let qt = 0;
+      bfsStamp[i] = visStamp;
+      bfsQueue[qt++] = i;
+      while (qh < qt) {
+        const u = bfsQueue[qh++];
         members[pos++] = u;
+        const ns = adj[u];
+        for (let j = 0; j < ns.length; j++) {
+          const v = ns[j];
+          if (owner[v] === p && bfsStamp[v] !== visStamp) {
+            bfsStamp[v] = visStamp;
+            bfsQueue[qt++] = v;
+          }
+        }
       }
+      compStart[c] = start;
+      compLen[c] = pos - start;
+      compOwner[c] = p;
+      compOrder[c] = c;
     }
 
-    // Fisher-Yates shuffle activation order across all areas
-    for (let k = numRoots - 1; k > 0; k--) {
+    if (numComps === 0) break;
+
+    // Fisher-Yates shuffle so equal-size ties are unbiased
+    for (let k = numComps - 1; k > 0; k--) {
       const j = nextRand() % (k + 1);
-      const tmp = roots[k];
-      roots[k] = roots[j];
-      roots[j] = tmp;
+      const tmp = compOrder[k];
+      compOrder[k] = compOrder[j];
+      compOrder[j] = tmp;
     }
 
-    for (let k = 0; k < numRoots && filled < n; k++) {
+    // Stable insertion sort descending by area size (largest acts first)
+    for (let i = 1; i < numComps; i++) {
+      const key = compOrder[i];
+      const keyLen = compLen[key];
+      let j = i - 1;
+      while (j >= 0 && compLen[compOrder[j]] < keyLen) {
+        compOrder[j + 1] = compOrder[j];
+        j--;
+      }
+      compOrder[j + 1] = key;
+    }
+
+    for (let k = 0; k < numComps && filled < n && alive > 1; k++) {
       if (scratch.stamp >= 0x7ffffff0) {
         borderStamp.fill(0);
         bfsStamp.fill(0);
         scratch.stamp = 0;
       }
 
-      const r = roots[k];
-      const start = rootStart[r];
-      const len = count[r];
-      const firstCell = members[start];
-      const p = owner[firstCell];
+      const c = compOrder[k];
+      const start = compStart[c];
+      const len = compLen[c];
+      const p = compOwner[c];
 
       const bStamp = ++scratch.stamp;
       let borderLen = 0;
+      let firstSurviving = -1;
+
       for (let m = start; m < start + len; m++) {
         const u = members[m];
+        if (owner[u] !== p) continue;
+        if (firstSurviving === -1) firstSurviving = u;
         const ns = adj[u];
         for (let j = 0; j < ns.length; j++) {
           const v = ns[j];
@@ -228,6 +243,8 @@ export function fastAutoFight(board, initialOwner, seed, scratch = createSimScra
           }
         }
       }
+
+      if (firstSurviving === -1) continue;
 
       // Same-round merge engulfment fallback: BFS live connected component
       if (borderLen === 0) {
@@ -235,8 +252,8 @@ export function fastAutoFight(board, initialOwner, seed, scratch = createSimScra
         const bStamp2 = ++scratch.stamp;
         let qh = 0;
         let qt = 0;
-        bfsStamp[firstCell] = qStamp;
-        bfsQueue[qt++] = firstCell;
+        bfsStamp[firstSurviving] = qStamp;
+        bfsQueue[qt++] = firstSurviving;
         while (qh < qt) {
           const u = bfsQueue[qh++];
           const ns = adj[u];
@@ -261,206 +278,35 @@ export function fastAutoFight(board, initialOwner, seed, scratch = createSimScra
 
       if (tOwner === 0) {
         owner[to] = p;
+        shaded[to] = 0;
         filled++;
-        const ns = adj[to];
-        for (let j = 0; j < ns.length; j++) {
-          if (owner[ns[j]] === p) union(to, ns[j]);
-        }
+        scores[p]++;
+      } else if (shaded[to] === 0) {
+        shaded[to] = 1;
       } else {
-        const aSize = size[find(firstCell)];
-        const dSize = size[find(to)];
-        if (aSize >= dSize) {
-          if (p === 1) score1++;
-          else score2++;
-        }
-      }
-    }
-  }
-
-  return score1 - score2;
-}
-
-/**
- * Rule-faithful multi-player (2, 3, or more) Per-Area Activation auto-fight simulator.
- * Returns an Int32Array of scores indexed by player number (scores[1..numPlayers]).
- */
-export function fastAutoFightMulti(board, initialOwner, numPlayers, seed, scratch = createSimScratch(board.n)) {
-  const n = board.n;
-  const adj = board.adj;
-  const {
-    owner,
-    parent,
-    size,
-    head,
-    next,
-    count,
-    roots,
-    members,
-    rootStart,
-    border,
-    borderStamp,
-    bfsQueue,
-    bfsStamp,
-  } = scratch;
-
-  owner.set(initialOwner);
-  let filled = 0;
-
-  for (let i = 0; i < n; i++) {
-    parent[i] = i;
-    size[i] = 1;
-    if (owner[i] !== 0) filled++;
-  }
-
-  const find = (x) => {
-    while (parent[x] !== x) {
-      parent[x] = parent[parent[x]];
-      x = parent[x];
-    }
-    return x;
-  };
-
-  const union = (a, b) => {
-    let ra = find(a);
-    let rb = find(b);
-    if (ra === rb) return;
-    if (size[ra] < size[rb]) {
-      const tmp = ra;
-      ra = rb;
-      rb = tmp;
-    }
-    parent[rb] = ra;
-    size[ra] += size[rb];
-  };
-
-  for (let i = 0; i < n; i++) {
-    const o = owner[i];
-    if (o === 0) continue;
-    const ns = adj[i];
-    for (let j = 0; j < ns.length; j++) {
-      const v = ns[j];
-      if (v > i && owner[v] === o) union(i, v);
-    }
-  }
-
-  let s = (seed | 0) || 0x9e3779b9;
-  const nextRand = () => {
-    s ^= s << 13;
-    s ^= s >>> 17;
-    s ^= s << 5;
-    return s >>> 0;
-  };
-
-  const scores = new Int32Array(numPlayers + 1);
-
-  while (filled < n) {
-    head.fill(-1);
-    let numRoots = 0;
-
-    for (let i = 0; i < n; i++) {
-      if (owner[i] === 0) continue;
-      const r = find(i);
-      if (head[r] === -1) {
-        roots[numRoots++] = r;
-        count[r] = 0;
-      }
-      next[i] = head[r];
-      head[r] = i;
-      count[r]++;
-    }
-
-    if (numRoots === 0) break;
-
-    let pos = 0;
-    for (let k = 0; k < numRoots; k++) {
-      const r = roots[k];
-      rootStart[r] = pos;
-      for (let u = head[r]; u !== -1; u = next[u]) {
-        members[pos++] = u;
-      }
-    }
-
-    for (let k = numRoots - 1; k > 0; k--) {
-      const j = nextRand() % (k + 1);
-      const tmp = roots[k];
-      roots[k] = roots[j];
-      roots[j] = tmp;
-    }
-
-    for (let k = 0; k < numRoots && filled < n; k++) {
-      if (scratch.stamp >= 0x7ffffff0) {
-        borderStamp.fill(0);
-        bfsStamp.fill(0);
-        scratch.stamp = 0;
-      }
-
-      const r = roots[k];
-      const start = rootStart[r];
-      const len = count[r];
-      const firstCell = members[start];
-      const p = owner[firstCell];
-
-      const bStamp = ++scratch.stamp;
-      let borderLen = 0;
-      for (let m = start; m < start + len; m++) {
-        const u = members[m];
-        const ns = adj[u];
-        for (let j = 0; j < ns.length; j++) {
-          const v = ns[j];
-          if (borderStamp[v] !== bStamp && owner[v] !== p) {
-            borderStamp[v] = bStamp;
-            border[borderLen++] = v;
-          }
-        }
-      }
-
-      if (borderLen === 0) {
-        const qStamp = ++scratch.stamp;
-        const bStamp2 = ++scratch.stamp;
-        let qh = 0;
-        let qt = 0;
-        bfsStamp[firstCell] = qStamp;
-        bfsQueue[qt++] = firstCell;
-        while (qh < qt) {
-          const u = bfsQueue[qh++];
-          const ns = adj[u];
-          for (let j = 0; j < ns.length; j++) {
-            const v = ns[j];
-            if (owner[v] === p) {
-              if (bfsStamp[v] !== qStamp) {
-                bfsStamp[v] = qStamp;
-                bfsQueue[qt++] = v;
-              }
-            } else if (borderStamp[v] !== bStamp2) {
-              borderStamp[v] = bStamp2;
-              border[borderLen++] = v;
-            }
-          }
-        }
-        if (borderLen === 0) continue;
-      }
-
-      const to = border[nextRand() % borderLen];
-      const tOwner = owner[to];
-
-      if (tOwner === 0) {
-        owner[to] = p;
-        filled++;
-        const ns = adj[to];
-        for (let j = 0; j < ns.length; j++) {
-          if (owner[ns[j]] === p) union(to, ns[j]);
-        }
-      } else {
-        const aSize = size[find(firstCell)];
-        const dSize = size[find(to)];
-        if (aSize >= dSize) {
-          scores[p]++;
+        owner[to] = 0;
+        shaded[to] = 0;
+        filled--;
+        scores[tOwner]--;
+        if (scores[tOwner] === 0) {
+          alive--;
         }
       }
     }
   }
 
   return scores;
+}
+
+export function fastAutoFight(
+  board,
+  initialOwner,
+  seed,
+  scratch = createSimScratch(board.n),
+  maxRounds = getMaxRoundsForRadius(board.radius)
+) {
+  const scores = fastAutoFightMulti(board, initialOwner, 2, seed, scratch, maxRounds);
+  return scores[1] - scores[2];
 }
 
 /**

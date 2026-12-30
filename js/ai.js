@@ -40,9 +40,9 @@ const sharedFeatBuf = new Float64Array(NUM_BOARD_FEATURES);
  *   Hard (2000) vs Easy (1800)   ≈ +200 Elo (~77% wins)
  */
 export const AI_CALIBRATION = Object.freeze({
-  3: Object.freeze({ medTemp: 0.08, easyQLo: 0.50, easyQHi: 0.70 }),
-  4: Object.freeze({ medTemp: 0.10, easyQLo: 0.48, easyQHi: 0.68 }),
-  5: Object.freeze({ medTemp: 0.08, easyQLo: 0.48, easyQHi: 0.68 }),
+  3: Object.freeze({ medTemp: 0.05, easyQLo: 0.42, easyQHi: 0.62 }),
+  4: Object.freeze({ medTemp: 0.06, easyQLo: 0.38, easyQHi: 0.58 }),
+  5: Object.freeze({ medTemp: 0.05, easyQLo: 0.38, easyQHi: 0.58 }),
 });
 
 function getCalibration(radius) {

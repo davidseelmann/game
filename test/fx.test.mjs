@@ -234,6 +234,28 @@ test('BoardRenderer.render draws recessed hex-core seeds and avoids badge-on-see
     assert.ok(coveredKey === '0,0' || coveredKey === '1,0');
     // Only the uncovered seed emblem should remain (zero badge-on-seed collision)
     assert.equal(renderer.layers.stones.childElementCount, 1);
+
+    // Case 3: Shaded tile renders .hex-shaded-cell overlay and playDestroyFX emits .fx-tile-destroy
+    state2.shadedKeys.add('0,0');
+    renderer.render(state2, computeAreas(state2));
+    assert.equal(renderer.layers.shaded.childElementCount, 1);
+    assert.equal(renderer.layers.shaded.children[0].getAttribute('class'), 'hex-shaded-cell');
+    assert.equal(renderer.layers.shaded.children[0].getAttribute('data-key'), '0,0');
+    assert.ok(renderer.tileNodes.get('0,0').group.classList.contains('is-shaded'));
+
+    const origST = globalThis.setTimeout;
+    const fxTimers = [];
+    globalThis.setTimeout = (fn) => { fxTimers.push(fn); return fxTimers.length; };
+    try {
+      renderer.playDestroyFX('0,0', 1);
+      assert.equal(renderer.layers.fx.childElementCount, 1);
+      const dPoly = renderer.layers.fx.children[0].children[0];
+      assert.equal(dPoly.getAttribute('class'), 'fx-tile-destroy is-p1');
+      for (const fn of fxTimers) fn();
+      assert.equal(renderer.layers.fx.childElementCount, 0);
+    } finally {
+      globalThis.setTimeout = origST;
+    }
   } finally {
     globalThis.document = origDocument;
   }
